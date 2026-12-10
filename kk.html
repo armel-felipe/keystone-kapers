@@ -151,7 +151,7 @@ function clearObstacles(){obstacles=[];bonuses=[];}
 function spawnObstacles(){
   const pools=[0,1,2,3].map(()=>{const s=[...SLOTS];for(let i=s.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[s[i],s[j]]=[s[j],s[i]];}return s;});
   const put=(type,f)=>{if(!pools[f].length)return;const x=pools[f].pop();
-    obstacles.push({type,floor:f,x,dir:rnd()<0.5?-1:1,t:rnd()*6,spin:0});};
+    obstacles.push({id:++obstacleSeq,type,floor:f,x,dir:rnd()<0.5?-1:1,t:rnd()*6,spin:0});};
   const nCart=Math.min(10,2+level),nBall=Math.min(6,1+Math.floor(level/2)),
         nRad=level>=2?Math.min(6,1+Math.floor((level+1)/2)):0,nPl=level>=3?Math.min(4,level-1):0;
   for(let i=0;i<nCart;i++)put('cart',i%IN);
@@ -287,20 +287,45 @@ function updateBonuses(dt){
   }
 }
 
-/* ============ COLISÕES ============ */
+/* ============ COLISÕES (Tarefa 1.2 — matriz SPEC §3.2) ============ */
+/* invulnT: invulnerabilidade global pós-colisão comum. contactIds: IDs dos obstáculos em contato
+   ativo — contato prolongado só penaliza de novo após separação física (SPEC §3.2). blinkT: piscar do policial. */
+let invulnT=0; const contactIds=new Set(); let blinkT=0;
+let obstacleSeq=0; // IDs estáveis de obstáculo (contato único por episódio)
+/* Consequência do contato: biplano letal (CONFIG.PLANE_FATAL) custa −1 vida; comuns custam −9 s.
+   Contatos simultâneos não acumulam: invulnT bloqueia penalidades repetidas no mesmo instante. */
+function applyHit(o){
+  if(state!=='playing')return;
+  if(invulnT>0)return;
+  const fatal=(o.type==='plane'&&CONFIG.PLANE_FATAL);
+  if(fatal){loseLife('BIPLANO: agache (↓)!');return;} // Task 1.3 introducirá resolveAttempt('time'/'plane')
+  applyTimeDelta(-CONFIG.HIT_PENALTY);
+  invulnT=CONFIG.INVULN;
+  showMsg('−9 s',0.6); beep(200,0.08,'square'); blinkT=0.3;
+  if(timeLeft<=0)loseLife('TEMPO ESGOTADO'); // tempo zerado por colisão → exatamente uma perda de vida
+}
 function checkCollisions(){
   if(player.mode!=='walk')return;
+  const obs=obstacles; // snapshot da referência: startLevel troca o array ao reiniciar a tentativa
   const h=player.crouch?22:44,top=player.py-h,bottom=player.py;
-  for(const o of obstacles){
+  const nowContact=new Set();
+  for(const o of obs){
+    if(obstacles!==obs)return; // tentativa reiniciada no meio da iteração: um único desfecho terminal por tick
     if(o.floor!==player.floor)continue;
     const L=line(o.floor);
+    let hit=false;
     if(o.type==='plane'){const pb=L-34,pt=L-48;
-      if(Math.abs(o.x-player.x)<26&&top<pb&&bottom>pt){loseLife('BIPLANO: agache (↓)!');return;}}
+      hit=Math.abs(o.x-player.x)<26&&top<pb&&bottom>pt;}
     else if(o.type==='ball'){const cy=L-8-Math.abs(Math.sin(o.t*5))*10;
-      if(Math.abs(o.x-player.x)<12&&bottom>cy-12&&top<cy+12){loseLife('BOLA DE PRAIA: salte!');return;}}
+      hit=Math.abs(o.x-player.x)<12&&bottom>cy-12&&top<cy+12;}
     else{const oh=30;
-      if(Math.abs(o.x-player.x)<15&&bottom>L-oh){loseLife(o.type==='radio'?'RÁDIO: salte!':'CARRINHO: salte!');return;}}
+      hit=Math.abs(o.x-player.x)<15&&bottom>L-oh;}
+    if(hit){
+      nowContact.add(o.id);
+      if(!contactIds.has(o.id)){contactIds.add(o.id);applyHit(o);} // penaliza uma vez por episódio de contato
+    }
   }
+  for(const id of contactIds)if(!nowContact.has(id))contactIds.delete(id); // separação física libera o contato
   if(thiefVisible&&player.floor===thief.floor&&player.mode==='walk'&&thief.mode==='walk'&&
      Math.abs(player.x-thief.x)<16&&Math.abs(player.py-thief.py)<20)captureThief();
 }
@@ -316,6 +341,7 @@ function loseLife(reason){
 }
 function startLevel(){
   clearObstacles();
+  invulnT=0;contactIds.clear();blinkT=0; // estado transitório de colisão (SPEC §3.2/§12)
   player.x=ELEV_X;player.floor=0;player.py=line(0);player.vy=0;player.grounded=true;player.mode='walk';
   camX=clamp(player.x-W/2,0,WORLD_W-W);
   thief.floor=1;thief.x=ELEV_X;
@@ -491,6 +517,7 @@ heli:[
 };
 let animT=0; // atualizar em loop(): animT+=dt quando em movimento
 function drawChar(x,feetY,crouch,isThief,moving){
+  if(!isThief&&blinkT>0&&Math.floor(blinkT*20)%2===1)return; // piscar breve do policial pós-colisão (SPEC §3.2)
   if(isThief){
     const g=!moving?SPR.thiefA:(Math.floor(animT*8)%2?SPR.thiefB:SPR.thiefA);
     drawSpr(g,x,feetY,false);
@@ -606,14 +633,18 @@ let manualClock=false; // T1.1: freeze(true) → loop real não avança a sim; t
 function stepSim(dt){
   if(msgTimer>0){msgTimer-=dt;if(msgTimer<=0)document.getElementById('msg').textContent='';}
   if(flashT>0)flashT-=dt;
+  if(blinkT>0)blinkT-=dt;
   updateElev(dt);
   if(state==='playing'&&!paused){
+    if(invulnT>0)invulnT-=dt;
     if(player.moving||thief.moving)animT+=dt;
     updatePlayer(dt);updateThief(dt);updateObstacles(dt);updateBonuses(dt);updateParticles(dt);
     const camTarget=clamp(player.x-W/2,0,WORLD_W-W);
     camX+=(camTarget-camX)*Math.min(1,dt*6);
     checkCollisions();
-    timeLeft-=dt;if(timeLeft<=0)loseLife('TEMPO ESGOTADO');
+    // relógio natural da tentativa: um único desfecho terminal por tick (SPEC §3.2) — se a colisão
+    // zerou o tempo (loseLife→startLevel/endGame), o decremento não dispara uma segunda perda
+    if(state==='playing'&&!paused){timeLeft-=dt;if(timeLeft<=0)loseLife('TEMPO ESGOTADO');}
     if(AC){sirenGain.gain.value=(player.floor===thief.floor&&Math.abs(player.x-thief.x)<200)?0.03:0;
       if(sirenGain.gain.value>0)sirenOsc.frequency.value=420+260*Math.sin(performance.now()/110);}
   }
@@ -648,14 +679,17 @@ window.KK.test = {
   freeze(on){ manualClock=!!on; }, // salva-guarda de relógio determinístico: loop real para de avançar a sim
   placePlayer(x,floor){ player.x=x; player.floor=floor; player.py=line(floor); player.vy=0; player.grounded=true; player.mode='walk'; },
   placeThief(x,floor){ thief.x=x; thief.floor=floor; thief.py=line(floor); thief.mode='walk'; thiefVisible=true; },
+  spawnObstacleProbe(type,floor,x){ obstacles.push({id:++obstacleSeq,type,floor,x,dir:1,t:0,spin:0}); },
+  clearObstaclesProbe(){ obstacles=[]; },
+  setConfigProbe(k,v){ CONFIG[k]=v; },
   state(){ return snapshot(); }
 };
 /* Snapshot defensivo: campos de fases futuras (elev.phase, heliState, stairs) ainda não existem — ler com guarda. */
-function snapshot(){ return { state, level, score, lives, timeLeft, paused,
+function snapshot(){ return { state, level, score, lives, timeLeft, paused, invulnT, contacts:[...contactIds],
   player:{x:player.x,floor:player.floor,vy:player.vy,grounded:player.grounded,crouch:player.crouch,mode:player.mode},
   thief:{x:thief.x,floor:thief.floor,mode:thief.mode,dir:thief.dir},
   elev:{y:elev.y,stop:elev.stop,dir:elev.dir,phase:(typeof elev.phase!=='undefined'?elev.phase:null)},
-  obstacles:obstacles.map(o=>({type:o.type,floor:o.floor,x:o.x,dir:o.dir})),
+  obstacles:obstacles.map(o=>({id:o.id,type:o.type,floor:o.floor,x:o.x,dir:o.dir})),
   bonuses:bonuses.map(b=>({type:b.type,floor:b.floor,x:b.x,life:b.life})),
   heli:{active:heliActive,state:(typeof heliState!=='undefined'?heliState:null),x:heliX},
   stairs:(typeof stairs!=='undefined'?stairs.map(s=>({from:s.from,to:s.to,side:s.side,lowerX:s.lowerX,upperX:s.upperX})):[]),

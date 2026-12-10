@@ -51,3 +51,97 @@ test('T08: vida extra a cada 10.000, máx 4', async ({ page }) => {
     return window.KK.test.state().lives; });
   expect(r2).toBe(4);
 });
+
+/* ============ Tarefa 1.2: matriz de colisões (SPEC §3.2) ============ */
+
+test('T01: colisão com carrinho desconta 9s, não reseta', async ({ page }) => {
+  await openGame(page);
+  const r = await page.evaluate(() => { window.KK.test.reset(); window.KK.test.setTime(30); window.KK.test.setLives(4);
+    window.KK.test.placePlayer(300,0); window.KK.test.spawnObstacleProbe('cart',0,310);
+    window.KK.test.step(0.016); window.KK.test.step(0.016);
+    return {t:window.KK.test.state().timeLeft, lives:window.KK.test.state().lives, level:window.KK.test.state().level};});
+  expect(Math.round(r.t)).toBe(21); expect(r.lives).toBe(4); expect(r.level).toBe(1);
+});
+
+test('T02: contato prolongado com rádio só penaliza uma vez até separar', async ({ page }) => {
+  await openGame(page);
+  const r = await page.evaluate(() => {
+    const T = window.KK.test;
+    T.reset(); T.seed(7); T.setTime(50); T.setLives(4);
+    T.clearObstaclesProbe(); T.placePlayer(320,0); T.spawnObstacleProbe('radio',0,320);
+    T.step(0.016);                       // primeiro contato → −9 s
+    const t1 = T.state().timeLeft;
+    for (let i=0;i<124;i++) T.step(0.016); // contato contínuo por 2 s no total
+    const s = T.state();
+    const t2 = s.timeLeft;
+    T.placePlayer(620,0); T.step(0.016); T.step(0.016); // separação física → contato liberado
+    const tSep = T.state().timeLeft;
+    T.placePlayer(320,0); T.step(0.016); // novo contato → penaliza de novo
+    const t3 = T.state().timeLeft;
+    return { t1, t2, tSep, t3, lives:T.state().lives, level:T.state().level };
+  });
+  expect(Math.round(r.t1)).toBe(41);   // 50 − 9 (uma única penalidade no contato inicial)
+  expect(Math.round(r.t2)).toBe(39);   // 2 s de contato contínuo: só o decréscimo natural, sem nova penalidade
+  expect(Math.round(r.tSep)).toBe(39); // separação: tempo só decrementa naturalmente
+  expect(Math.round(r.t3)).toBe(30);   // separar e tocar de novo volta a penalizar
+  expect(r.lives).toBe(4); expect(r.level).toBe(1);
+});
+
+test('T03: colisão com 8s → tempo 0, uma vida perdida, tentativa reinicia com 50s', async ({ page }) => {
+  await openGame(page);
+  const r = await page.evaluate(() => {
+    const T = window.KK.test;
+    T.reset(); T.seed(11); T.setTime(8); T.setLives(4);
+    T.clearObstaclesProbe(); T.placePlayer(300,0); T.spawnObstacleProbe('cart',0,310);
+    T.step(0.016);                       // colisão → tempo 0 → exatamente uma perda de vida
+    const s1 = T.state();
+    for (let i=0;i<60;i++) T.step(0.016); // ~1 s após o reinício da tentativa
+    const s2 = T.state();
+    return { t1:s1.timeLeft, lives1:s1.lives, px1:s1.player.x, t2:s2.timeLeft, lives2:s2.lives, level:s2.level };
+  });
+  expect(r.lives1).toBe(3);               // exatamente uma vida perdida
+  expect(Math.round(r.t1)).toBe(50);      // tentativa reinicia com 50 s
+  expect(r.px1).toBe(960);                // policial reposicionado no elevador (startLevel)
+  expect(r.lives2).toBe(3);               // sem perdas em cascata no tick seguinte
+  expect(r.level).toBe(1);                 // fase preservada
+});
+
+test('T04: biplano em pé perde vida (PLANE_FATAL), agachado passa, modo não letal desconta 9s', async ({ page }) => {
+  await openGame(page);
+  // A) em pé → PLANE_FATAL=true → perde vida
+  const a = await page.evaluate(() => {
+    const T = window.KK.test;
+    T.reset(); T.seed(13); T.setLives(4); T.setTime(50);
+    T.clearObstaclesProbe(); T.placePlayer(300,0); T.spawnObstacleProbe('plane',0,300);
+    T.step(0.016);
+    const s = T.state();
+    return { lives:s.lives, t:s.timeLeft, level:s.level, px:s.player.x };
+  });
+  expect(a.lives).toBe(3); expect(Math.round(a.t)).toBe(50); expect(a.level).toBe(1); expect(a.px).toBe(960);
+  // B) agachado → atravessa o biplano, nenhuma perda
+  const b = await page.evaluate(() => {
+    const T = window.KK.test;
+    T.reset(); T.setLives(4); T.setTime(50);
+    T.setKey('ArrowDown',true);
+    T.clearObstaclesProbe(); T.placePlayer(320,0); T.spawnObstacleProbe('plane',0,320);
+    T.step(0.016);
+    const crouched = T.state().player.crouch;
+    for (let i=0;i<60;i++) T.step(0.016); // ~1 s sob o biplano, agachado
+    const s = T.state();
+    T.setKey('ArrowDown',false);
+    return { crouched, lives:s.lives, t:s.timeLeft };
+  });
+  expect(b.crouched).toBe(true); expect(b.lives).toBe(4); expect(Math.round(b.t)).toBe(49);
+  // C) PLANE_FATAL=false → biplano vira obstáculo comum (−9 s, sem perda de vida)
+  const c = await page.evaluate(() => {
+    const T = window.KK.test;
+    T.reset(); T.setLives(4); T.setTime(50);
+    T.setConfigProbe('PLANE_FATAL',false);
+    T.clearObstaclesProbe(); T.placePlayer(300,0); T.spawnObstacleProbe('plane',0,300);
+    T.step(0.016);
+    const s = T.state();
+    T.setConfigProbe('PLANE_FATAL',true);
+    return { lives:s.lives, t:s.timeLeft };
+  });
+  expect(c.lives).toBe(4); expect(Math.round(c.t)).toBe(41); // 50 − 9
+});
