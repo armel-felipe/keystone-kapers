@@ -172,7 +172,9 @@ let AC=null,sirenOsc=null,sirenGain=null;
 function initAudio(){if(AC)return;try{AC=new (window.AudioContext||window.webkitAudioContext)();
   sirenOsc=AC.createOscillator();sirenGain=AC.createGain();sirenOsc.type='sawtooth';sirenGain.gain.value=0;
   sirenOsc.connect(sirenGain);sirenGain.connect(AC.destination);sirenOsc.start();}catch(e){}}
-function beep(f,d=0.1,t='square',v=0.05){if(!AC)return;try{const o=AC.createOscillator(),g=AC.createGain();
+/* Pausa integral (SPEC §11.5, Tarefa 3.2): nenhum NOVO beep em pausa — a guarda `paused` silencia
+   também o fanfare agendado via setTimeout. O siren contínuo é zerado na guarda de pausa de stepSim. */
+function beep(f,d=0.1,t='square',v=0.05){if(!AC||paused)return;try{const o=AC.createOscillator(),g=AC.createGain();
   o.type=t;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){}}
 function fanfare(){[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,0.16,'square',0.06),i*120));}
 function showMsg(t,d=2){document.getElementById('msg').textContent=t;msgTimer=d;}
@@ -280,7 +282,12 @@ function updatePlayer(dt){
     let mv=0;if(left)mv=-1;if(right)mv=1;
     player.moving=Math.abs(mv)>0;
     player.x=clamp(player.x+mv*OFF_SPEED*dt,BX0+10,BX1-10);   // extensão TOTAL do mapa
-    if(down&&player.grounded&&!onStairsZone(player.x,player.floor)&&Math.abs(player.x-ELEV_X)>24)player.crouch=true;
+    /* Prioridade de controles (SPEC §2, Tarefa 3.2): ↓ agacha apenas quando NENHUMA conexão está
+       acessível. Escadas: fora da zona da escada do andar. Elevador: a conexão só está acessível
+       com a MESMA regra do embarque físico (fase OPEN + cabine no andar do policial + zona da porta)
+       — com a cabine ausente/porta fechada, ↓ agacha normalmente junto ao elevador. */
+    const elevConnOpen=elev.phase==='OPEN'&&elev.stop===player.floor&&Math.abs(player.x-ELEV_X)<24;
+    if(down&&player.grounded&&!onStairsZone(player.x,player.floor)&&!elevConnOpen)player.crouch=true;
     if(jump&&player.grounded&&!player.crouch){player.vy=JUMP_V;player.grounded=false;beep(320,0.06,'square');}
     if(!player.grounded){player.vy-=G*dt;player.py-=player.vy*dt;
       if(player.py>=line(player.floor)){player.py=line(player.floor);player.vy=0;player.grounded=true;
@@ -301,10 +308,12 @@ function updatePlayer(dt){
         }
       }
     }
-    /* Embarque (SPEC §6, mínimo p/ T11): press ↑ na zona horizontal da porta, no chão, com a cabine
-       parada no andar do policial. O jogador não escolhe destino — a cabine circula sozinha. Regras
-       físicas completas (porta totalmente aberta, sem reembarque involuntário) são Task 3.2. */
-    if(up&&!prevUp&&player.grounded&&Math.abs(player.x-ELEV_X)<24&&Math.abs(elev.y-line(player.floor))<8){
+    /* Embarque físico (SPEC §6, Tarefa 3.2): porta TOTALMENTE ABERTA (fase 'OPEN' — a mesma fase
+       que abre a porta desenhada), personagem NO CHÃO, dentro da zona horizontal da porta e no andar
+       da cabine (elev.stop). Borda em ↑ (up&&!prevUp): posição sozinha NUNCA reembarca — após sair,
+       exige NOVA ação ↑ (sem reembarque involuntário). O jogador não escolhe destino: a cabine
+       circula sozinha (máquina de estados de 3.1). */
+    if(up&&!prevUp&&player.grounded&&Math.abs(player.x-ELEV_X)<24&&elev.phase==='OPEN'&&elev.stop===player.floor){
       player.mode='ride';player.x=ELEV_X;player.py=elev.y;player.floor=elev.stop;
       elev.passengers.push(player);
       showMsg('EMBARCOU — ↓ sai quando a cabine parar',1.5);beep(700,0.06,'sine');
@@ -320,11 +329,12 @@ function updatePlayer(dt){
   else if(player.mode==='ride'){
     player.moving=false;
     player.x=ELEV_X;
-    /* Saída (SPEC §6, mínimo p/ T11): press ↓ com a cabine PARADA no andar; ↓ em trânsito NÃO
-       desembarca. Regra completa (somente durante OPEN, sem reembarque involuntário) é Task 3.2.
+    /* Saída (SPEC §6, Tarefa 3.2): ↓ somente durante a fase 'OPEN' (porta totalmente aberta).
+       ↓ em MOVING/OPENING/CLOSING NÃO desembarca. Sem reembarque involuntário: a borda em ↓
+       (downNow&&!prevDown) exige nova ação; posição sozinha não reembarca (borda em ↑ no embarque).
        O jogador não seleciona destino: a cabine segue o percurso autônomo (0→1→2→3→2→1→0). */
     const downNow=!!keys['ArrowDown'];
-    if(downNow&&!prevDown&&Math.abs(elev.y-line(elev.stop))<1){
+    if(downNow&&!prevDown&&elev.phase==='OPEN'){
       player.floor=elev.stop;player.py=line(elev.stop);player.mode='walk';player.grounded=true;
       const i=elev.passengers.indexOf(player);if(i>=0)elev.passengers.splice(i,1);
       beep(500,0.06,'sine');
@@ -772,6 +782,19 @@ function draw(){
   // elevador: trilhos + cabine
   R(ELEV_X-28,HUD,3,line(IN-1)-HUD+6,'#666');R(ELEV_X+26,HUD,3,line(IN-1)-HUD+6,'#666');
   R(ELEV_X-26,elev.y-6,52,8,'#46d');R(ELEV_X-26,elev.y-6,52,2,'#8af');R(ELEV_X-26,elev.y+2,52,2,'#112288');
+  /* Portas + indicador (Tarefa 3.2, SPEC §6: "Desenhar porta fechada/aberta, trilho, indicador ↑/↓ e
+     andar") — VERSÃO MÍNIMA: duas folhas que abrem/fecham pela MESMA fase da máquina de estados
+     (MOVING=fechadas, OPENING/OPEN/CLOSING animam via elev.t; arte 16-bit completa é Fase 6).
+     Indicador ↑/↓ + andar do policial em espaço de mundo, junto aos trilhos. */
+  const doorOpen=elev.phase==='OPEN'?1:elev.phase==='OPENING'?Math.min(1,elev.t/CONFIG.ELEV_OPEN)
+    :elev.phase==='CLOSING'?Math.max(0,1-elev.t/CONFIG.ELEV_CLOSE):0;
+  const dTop=elev.y-40,dH=42;
+  R(ELEV_X-28,dTop,56,dH,'#1a1a2e');                       // moldura/vão escuro (abertura)
+  const leaf=Math.round(26*(1-doorOpen));                     // cada folha: fechada cobre o vão, aberta recolhe
+  if(leaf>0){R(ELEV_X-26,dTop+2,leaf,dH-4,'#8899aa');R(ELEV_X+26-leaf,dTop+2,leaf,dH-4,'#8899aa');}
+  ctx.font='bold 13px Courier New';ctx.textAlign='center';ctx.fillStyle='#fff';
+  ctx.fillText(elev.dir>0?'▲':elev.dir<0?'▼':'—',ELEV_X-42,elev.y-18); // direção
+  ctx.fillText(String(elev.stop),ELEV_X-42,elev.y-2);                       // andar da cabine
   for(const o of obstacles)drawObstacle(o);
   for(const b of bonuses){if(b.life<2&&Math.floor(b.life*8)%2)continue;
     const L=line(b.floor);
@@ -800,11 +823,13 @@ const clock=performance.now.bind(performance);let prev=clock();
 let manualClock=false; // T1.1: freeze(true) → loop real não avança a sim; testes dirigem o tempo via KK.test.step(dt)
 /* Simulação lógica: avança exatamente dt segundos (input→relógio→personagens→obstáculos→itens→colisões→captura→evento terminal). Sem desenho. */
 function stepSim(dt){
-  if(msgTimer>0){msgTimer-=dt;if(msgTimer<=0)document.getElementById('msg').textContent='';}
-  if(flashT>0)flashT-=dt;
-  if(blinkT>0)blinkT-=dt;
   if(state==='playing'&&!paused){
-    updateElev(dt); // pausa congela cabine/portas (T21); a pausa integral (tempo/física/animações) é Task 3.2
+    /* Pausa integral (SPEC §3.1/§11.5, Tarefa 3.2): relógio, física, animações (msgTimer/flashT/
+       blinkT), elevador e áudio congelam juntos — todos os decaimentos vivem DENTRO desta guarda. */
+    if(msgTimer>0){msgTimer-=dt;if(msgTimer<=0)document.getElementById('msg').textContent='';}
+    if(flashT>0)flashT-=dt;
+    if(blinkT>0)blinkT-=dt;
+    updateElev(dt); // pausa congela cabine/portas (T21/3.1)
     if(invulnT>0)invulnT-=dt;
     if(player.moving||thief.moving)animT+=dt;
     updatePlayer(dt);updateThief(dt);updateObstacles(dt);updateBonuses(dt);updateParticles(dt);
@@ -817,7 +842,7 @@ function stepSim(dt){
     checkCollisions();
     if(AC){sirenGain.gain.value=(player.floor===thief.floor&&Math.abs(player.x-thief.x)<200)?0.03:0;
       if(sirenGain.gain.value>0)sirenOsc.frequency.value=420+260*Math.sin(performance.now()/110);}
-  }
+  } else if(state==='playing'&&paused&&AC&&sirenGain){ sirenGain.gain.value=0; } // Pausa integral: siren mudo em pausa (§11.5, Tarefa 3.2)
   terminalPending=null; // fim do tick: libera a guarda "um único desfecho por tick" (nunca limpar em resolveAttempt)
 }
 function loop(){
@@ -878,6 +903,9 @@ window.KK.test = {
    `elev` (Tarefa 3.1): máquina de estados real — phase ∈ MOVING/OPENING/OPEN/CLOSING;
    `passengers` = roster a bordo (referências aos personagens, com y contínuo e floor do último piso atingido). */
 function snapshot(){ return { state, level, score, lives, timeLeft, paused, invulnT, contacts:[...contactIds],
+  /* Timers de animação expostos p/ T21 (pausa integral, Tarefa 3.2): msgTimer/blinkT/flashT decaem
+     somente dentro da guarda de pausa de stepSim — congelam juntos com relógio/física/cabine. */
+  msgTimer, blinkT, flashT,
   itemBudgetLeft:itemBudget, itemSpawnedThisAttempt:itemSpawnedThisAttempt, itemSimulCount:bonuses.length,
   player:{x:player.x,floor:player.floor,vy:player.vy,grounded:player.grounded,crouch:player.crouch,mode:player.mode},
   thief:{x:thief.x,floor:thief.floor,mode:thief.mode,dir:thief.dir},

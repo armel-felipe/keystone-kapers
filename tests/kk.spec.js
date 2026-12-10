@@ -797,40 +797,154 @@ test('T11: ↑ com cabine ausente não embarca; ↓ em trânsito não desembarca
   expect(errors).toEqual([]);
 });
 
-test('T12: ciclo completo para nos 4 pisos, nunca vai à cobertura', async ({page})=>{
+test('T12: ciclo completo para nos 4 pisos, portas abrem nos 4 pisos, nunca vai à cobertura', async ({page})=>{
   await openGame(page);
-  const stops=await page.evaluate(async ()=>{ window.KK.test.reset(); const seen=new Set();
-    for(let i=0;i<2000;i++){ window.KK.test.step(0.05); seen.add(window.KK.test.state().elev.stop); }
-    return [...seen].sort(); });
-  expect(stops).toEqual([0,1,2,3]);
+  const r=await page.evaluate(async ()=>{ window.KK.test.reset(); const seen=new Set(); const phasesByFloor={};
+    for(let i=0;i<2000;i++){ window.KK.test.step(0.05); const e=window.KK.test.state().elev; seen.add(e.stop);
+      (phasesByFloor[e.stop]||(phasesByFloor[e.stop]=new Set())).add(e.phase); }
+    return {stops:[...seen].sort(), phases:Object.fromEntries(Object.entries(phasesByFloor).map(([f,ps])=>[f,[...ps].sort()]))}; });
+  expect(r.stops).toEqual([0,1,2,3]);
+  // SPEC §13 T12: "Paradas E portas nos quatro pisos" — a fase OPEN (portas totalmente abertas)
+  // ocorre em cada um dos 4 pisos ao longo do ciclo.
+  for(const f of [0,1,2,3]) expect(r.phases[f]).toContain('OPEN');
 });
 
-test('T21: pausa congela cabine/portas (elev.y/phase/stop/dir inalterados)', async ({page})=>{
+test('T21: pausa integral congela relógio, física, animações e cabine; despausar retoma', async ({page})=>{
   const errors=[];
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   page.on('pageerror',e=>errors.push(String(e)));
   await openGame(page);
-  // coloca a cabine EM TRÂNSITO de forma determinística e pausa com o input real 'P'
+  // Coloca a cabine EM TRÂNSITO e cria animações ativas de forma determinística, e pausa com o input real 'P'.
+  // blinkT>0 via colisão real (carrinho sobre o policial) logo antes da pausa; msgTimer>0 via mensagem de pausa.
   await page.evaluate(()=>{ const T=window.KK.test;
     T.reset(); T.seed(7); T.freeze(true); T.clearObstaclesProbe(); T.placePlayer(300,0); T.placeThief(1700,0);
-    let g=0; while(T.state().elev.phase!=='MOVING'&&g++<500)T.step(0.05); });
+    let g=0; while(T.state().elev.phase!=='MOVING'&&g++<500)T.step(0.05);
+    T.spawnObstacleProbe('cart',0,300); T.step(0.016); // colisão → blinkT=0.3 (animação ativa na pausa)
+  });
   await page.keyboard.press('p');
   const r=await page.evaluate(()=>{ const T=window.KK.test;
-    const e0=T.state().elev;
+    const s0=T.state();
     for(let i=0;i<200;i++)T.step(0.05); // 10 s de simulação com o jogo pausado
-    const e1=T.state().elev;
+    const s1=T.state();
     T.freeze(false);
-    return {e0,e1}; });
-  expect(r.e0.phase).toBe('MOVING');            // pré-condição: cabine em trânsito
-  expect(r.e1.y).toBe(r.e0.y);                  // pausa congela a cabine (T21)
-  expect(r.e1.phase).toBe(r.e0.phase);          // ...e as portas/fases
-  expect(r.e1.stop).toBe(r.e0.stop);
-  expect(r.e1.dir).toBe(r.e0.dir);
-  // despausar volta a mover a cabine (causalidade: o congelamento é da pausa)
+    return {s0,s1}; });
+  expect(r.s0.elev.phase).toBe('MOVING');            // pré-condição: cabine em trânsito
+  // Pausa integral (SPEC §3.1/§11.5): relógio, física/posições, animações e cabine congelados
+  expect(r.s1.timeLeft).toBe(r.s0.timeLeft);         // relógio congelado (§3.1)
+  expect(r.s1.player.x).toBe(r.s0.player.x);         // física/posições congeladas
+  expect(r.s1.thief.x).toBe(r.s0.thief.x);
+  expect(r.s1.msgTimer).toBe(r.s0.msgTimer);         // animações congeladas (§11.5)
+  expect(r.s1.blinkT).toBe(r.s0.blinkT);
+  expect(r.s1.elev.y).toBe(r.s0.elev.y);            // cabine congelada (T21/3.1)
+  expect(r.s1.elev.phase).toBe(r.s0.elev.phase);
+  expect(r.s1.elev.stop).toBe(r.s0.elev.stop);
+  expect(r.s1.elev.dir).toBe(r.s0.elev.dir);
+  // despausar retoma tudo (causalidade: o congelamento é da pausa)
   await page.keyboard.press('p');
   const r2=await page.evaluate(()=>{ const T=window.KK.test;
     for(let i=0;i<40;i++)T.step(0.05);
-    return T.state().elev; });
-  expect(r2.y).not.toBe(r.e0.y);
+    return T.state(); });
+  expect(r2.timeLeft).toBeLessThan(r.s1.timeLeft);   // relógio volta a correr
+  expect(r2.elev.y).not.toBe(r.s0.elev.y);          // cabine volta a mover
+  expect(r2.blinkT).toBeLessThan(r.s1.blinkT);       // animação volta a decair
+  expect(errors).toEqual([]);
+});
+
+/* ============ Tarefa 3.2: embarque físico + prioridade de controles + pausa integral ============ */
+/* SPEC §6: entrada só com porta TOTALMENTE ABERTA (fase OPEN), personagem no chão, na zona
+   horizontal da porta; ↓ sai somente durante OPEN; sem reembarque involuntário (nova ação ↑). */
+
+test('T3.2a: embarque só com porta totalmente aberta — CLOSING/MOVING/sem chão/fora da zona não embarcam', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    const fresh=()=>{ T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+      T.clearObstaclesProbe(); T.placeThief(1700,0); // ladrão longe: sem captura interferindo
+      T.setKey('ArrowUp',false); T.setKey('ArrowDown',false); T.step(0.05); }; // sincroniza prevUp/prevDown
+    const out={};
+    // A) ↑ durante CLOSING (cabine no andar do policial, portas fechando): NÃO embarca
+    fresh(); T.placePlayer(960,0);
+    let g=0; while(T.state().elev.phase!=='CLOSING'&&g++<500)T.step(0.05);
+    out.closingPhase=T.state().elev.phase;
+    T.setKey('ArrowUp',true); T.step(0.05); T.setKey('ArrowUp',false); T.step(0.05);
+    out.closingMode=T.state().player.mode; out.closingPass=T.state().elev.passengers.length;
+    // B) ↑ no primeiro passo de MOVING (cabine partindo do andar): NÃO embarca.
+    //    A porta antiga por posição (|elev.y-linha|<8) embarcaria aqui (5u<8) — a fase OPEN não.
+    fresh(); T.placePlayer(960,0);
+    g=0; while(T.state().elev.phase!=='MOVING'&&g++<500)T.step(0.05);
+    out.movingPhase=T.state().elev.phase;
+    T.setKey('ArrowUp',true); T.step(0.05); T.setKey('ArrowUp',false); T.step(0.05);
+    out.movingMode=T.state().player.mode; out.movingPass=T.state().elev.passengers.length;
+    // C) ↑ com porta totalmente aberta (OPEN) + no chão + na zona: EMBARCA
+    fresh(); T.placePlayer(960,0);
+    T.setKey('ArrowUp',true); T.step(0.05); T.setKey('ArrowUp',false); T.step(0.05);
+    out.openMode=T.state().player.mode; out.openPass=T.state().elev.passengers.length;
+    out.openFloor=T.state().player.floor;
+    // D) ↑ no ar (sem chão) na zona, porta aberta: NÃO embarca
+    fresh(); T.placePlayer(960,0);
+    T.setKey(' ',true); T.step(0.05);            // pula
+    T.setKey('ArrowUp',true); T.step(0.05);      // ↑ no ar
+    out.airMode=T.state().player.mode; out.airGrounded=T.state().player.grounded;
+    T.setKey(' ',false); T.setKey('ArrowUp',false); T.step(0.05);
+    // E) ↑ fora da zona da porta (|x-ELEV_X|>24), porta aberta no andar: NÃO embarca
+    fresh(); T.placePlayer(1000,0);
+    T.setKey('ArrowUp',true); T.step(0.05); T.setKey('ArrowUp',false); T.step(0.05);
+    out.zoneMode=T.state().player.mode; out.zonePass=T.state().elev.passengers.length;
+    T.freeze(false);
+    return out;
+  });
+  // A/B: porta não totalmente aberta → sem embarque (porta por fase, não por posição)
+  expect(r.closingPhase).toBe('CLOSING'); expect(r.closingMode).toBe('walk'); expect(r.closingPass).toBe(0);
+  expect(r.movingPhase).toBe('MOVING'); expect(r.movingMode).toBe('walk'); expect(r.movingPass).toBe(0);
+  // C: porta OPEN + chão + zona → embarca (mecânica viva)
+  expect(r.openMode).toBe('ride'); expect(r.openPass).toBe(1); expect(r.openFloor).toBe(0);
+  // D: sem chão → sem embarque
+  expect(r.airGrounded).toBe(false); expect(r.airMode).toBe('walk');
+  // E: fora da zona → sem embarque
+  expect(r.zoneMode).toBe('walk'); expect(r.zonePass).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('T3.2b: ↓ sai somente durante OPEN; sem reembarque involuntário (exige nova ação ↑)', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.clearObstaclesProbe(); T.placeThief(1700,0);
+    T.setKey('ArrowUp',false); T.setKey('ArrowDown',false); T.step(0.05);
+    const out={};
+    T.placePlayer(960,0);
+    // Embarca (porta OPEN no piso 0)
+    T.setKey('ArrowUp',true); T.step(0.05); T.setKey('ArrowUp',false); T.step(0.05);
+    out.boardedMode=T.state().player.mode;
+    // ↓ em trânsito (MOVING) NÃO desembarca
+    let g=0; while(T.state().elev.phase!=='MOVING'&&g++<500)T.step(0.05);
+    T.setKey('ArrowDown',true); T.step(0.05); T.setKey('ArrowDown',false); T.step(0.05);
+    out.transitMode=T.state().player.mode; out.transitPass=T.state().elev.passengers.length;
+    // ↓ durante OPEN (cabine parada no piso 1) desembarca
+    g=0; while(T.state().elev.phase!=='OPEN'&&g++<500)T.step(0.05);
+    T.setKey('ArrowDown',true); T.step(0.05); T.setKey('ArrowDown',false); T.step(0.05);
+    out.exitMode=T.state().player.mode; out.exitFloor=T.state().player.floor; out.exitPass=T.state().elev.passengers.length;
+    // Sem reembarque involuntário: parado na zona, porta ainda OPEN, SEM ↑ → permanece a pé
+    for(let i=0;i<6;i++)T.step(0.05);
+    out.noReboardMode=T.state().player.mode; out.noReboardPass=T.state().elev.passengers.length;
+    out.noReboardPhase=T.state().elev.phase;
+    // Nova ação ↑ (nova borda) → reembarca (exigir nova ação, SPEC §6)
+    T.setKey('ArrowUp',true); T.step(0.05); T.setKey('ArrowUp',false); T.step(0.05);
+    out.reboardMode=T.state().player.mode; out.reboardPass=T.state().elev.passengers.length;
+    T.freeze(false);
+    return out;
+  });
+  expect(r.boardedMode).toBe('ride');
+  expect(r.transitMode).toBe('ride'); expect(r.transitPass).toBe(1);   // ↓ em trânsito não sai
+  expect(r.exitMode).toBe('walk'); expect(r.exitFloor).toBe(1); expect(r.exitPass).toBe(0); // ↓ em OPEN sai
+  expect(r.noReboardMode).toBe('walk'); expect(r.noReboardPass).toBe(0); // posição sozinha NÃO reembarca
+  expect(r.reboardMode).toBe('ride'); expect(r.reboardPass).toBe(1);    // nova ação ↑ reembarca
   expect(errors).toEqual([]);
 });
