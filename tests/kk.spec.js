@@ -487,3 +487,242 @@ test('T2.2f: ladrão ainda alcança o telhado — a regra do telhado não afeta 
   expect(r.heli).toBe(true);          // helicóptero ativa na cobertura (comportamento existente)
   expect(errors).toEqual([]);
 });
+
+/* ============ Tarefa 2.3: minimapa sincronizado (SPEC §5) ============ */
+/* Mecanismo: probe KK.test.minimapProbe() expõe a geometria COMPUTADA pelo jogo
+   (mesmas funções de transformação usadas por draw()), + amostragem de pixels do
+   canvas em T2.3f para provar que o desenho real corresponde à geometria. */
+
+test('T2.3a: minimapa tem 5 faixas de piso em ordem vertical correta, margem uniforme e legenda pt-BR', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test; T.reset(); T.freeze(true);
+    const m=T.minimapProbe(); T.freeze(false);
+    return m;
+  });
+  // cinco faixas: pisos 0..3 + telhado (4)
+  expect(r.bands.length).toBe(5);
+  expect(r.bands.map(b=>b.floor)).toEqual([0,1,2,3,4]);
+  // ordem vertical: piso 0 na base (maior y), telhado no topo (menor y) — consistente com o cenário
+  const ys=r.bands.map(b=>b.y);
+  for(let i=1;i<ys.length;i++)expect(ys[i]).toBeLessThan(ys[i-1]);
+  // espaçamento uniforme entre faixas margens uniforme (spec §5: "margem uniforme")
+  const gaps=[];for(let i=1;i<ys.length;i++)gaps.push(ys[i-1]-ys[i]);
+  expect(new Set(gaps).size).toBe(1);
+  const topMargin=ys[4]-r.bandHalf-(480-r.MAPH+r.legendH), bottomMargin=480-(ys[0]+r.bandHalf);
+  expect(topMargin).toBeGreaterThan(0);          // faixa do telhado não invade a legenda
+  expect(bottomMargin).toBeGreaterThan(0);       // faixa do piso 0 cabe com folga (geometria antiga encostava em y=479)
+  expect(topMargin).toBe(bottomMargin);          // margens uniforme topo/base do strip
+  // legenda curta pt-BR: uma entrada por entidade, cada uma com FORMA própria (não só cor)
+  expect(r.legend.length).toBe(4);
+  expect(r.legend.map(e=>e.label)).toEqual(['POLICIAL','LADRÃO','HELI','CABINE']);
+  const shapes=r.legend.map(e=>e.shape);
+  expect(new Set(shapes).size).toBe(4);          // 4 formas distintas: quadrado/círculo/triângulo/vazado
+  expect(errors).toEqual([]);
+});
+
+test('T2.3b: 4 diagonais das escadas (fonte `stairs`) conectam os pisos certos; paridade espelha entre fases', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    const out={};
+    for(const lv of [1,2]){
+      T.reset(); T.freeze(true); T.setLevel(lv);
+      out[lv]=T.minimapProbe();
+    }
+    T.freeze(false);
+    return out;
+  });
+  for(const lv of [1,2]){
+    const m=r[lv];
+    expect(m.diagonals.length).toBe(4);          // 4 conexões = 4 diagonais
+    // cada diagonal conecta as faixas dos pisos from/to corretos (extremidades reais)
+    for(const d of m.diagonals){
+      expect(d.y1).toBe(m.bands[d.from].y);      // extremidade inferior na faixa do piso from
+      expect(d.y2).toBe(m.bands[d.to].y);        // extremidade superior na faixa do piso to
+      // meia-diagonal ancorada na coluna da escada do cenário (esperado derivado do side, não do probe)
+      const colMm=(d.side==='left'?80:1840)*640/1920;
+      expect((d.x1+d.x2)/2).toBeCloseTo(colMm,5);
+    }
+  }
+  // paridade espelha entre fases ímpar/par (aceite §5): L/R/L/R vs R/L/R/L
+  expect(r[1].diagonals.map(d=>d.side)).toEqual(['left','right','left','right']);
+  expect(r[2].diagonals.map(d=>d.side)).toEqual(['right','left','right','left']);
+  for(let i=0;i<4;i++){
+    expect(r[1].diagonals[i].side).not.toBe(r[2].diagonals[i].side); // inversão de paridade
+    // colunas X espelham: esquerda=mmX(80), direita=mmX(1840) — esperado derivado do side
+    expect((r[1].diagonals[i].x1+r[1].diagonals[i].x2)/2).toBeCloseTo((r[1].diagonals[i].side==='left'?80:1840)*640/1920,5);
+    expect((r[2].diagonals[i].x1+r[2].diagonals[i].x2)/2).toBeCloseTo((r[2].diagonals[i].side==='left'?80:1840)*640/1920,5);
+  }
+  // inclinação espelha o zigzag do cenário: base em +sg·slant, topo em −sg·slant (sg=+1 à esquerda)
+  for(const lv of [1,2])for(const d of r[lv].diagonals){
+    const sg=d.side==='left'?1:-1;
+    const mid=(d.x1+d.x2)/2;
+    expect(d.x1).toBeCloseTo(mid+sg*r[lv].slant,5);
+    expect(d.x2).toBeCloseTo(mid-sg*r[lv].slant,5);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('T2.3c: marcador do policial fica no piso/x certos e interpola verticalmente em trânsito (escada)', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.clearObstaclesProbe(); T.setLevel(1);
+    const m0=T.minimapProbe();
+    // policial no piso 0, x=960 (coluna do elevador): marcador deve estar em (mmX(960), faixa do piso 0)
+    T.placePlayer(960,0);
+    const at=T.minimapProbe();
+    // trânsito real: sobe a escada 0→1 (coluna esquerda no nível 1) amostrando o minimapa a cada frame
+    const c=T.state().stairs.find(s=>s.from===0&&s.to===1);
+    T.placePlayer(c.lowerX,0);
+    T.setKey('ArrowUp',true);
+    const ys=[];
+    for(let i=0;i<40;i++){T.step(0.016);ys.push(T.minimapProbe().player.y);}
+    T.setKey('ArrowUp',false);
+    const after=T.state();
+    T.freeze(false);
+    return {m0,at,ys,finalFloor:after.player.floor,finalMode:after.player.mode,
+            bandY0:m0.bands[0].y,bandY1:m0.bands[1].y};
+  });
+  // posição estática correta: x escala com o mundo, y = faixa do piso
+  expect(r.at.player.x).toBeCloseTo(960*640/1920,5);
+  expect(r.at.player.y).toBe(r.bandY0);
+  // em trânsito o Y do marcador INTERPOLA: não salta de uma faixa para outra
+  expect(r.ys[0]).toBe(r.bandY0);                       // antes de subir: faixa do piso 0
+  expect(r.ys[r.ys.length-1]).toBe(r.bandY1);            // depois de subir: faixa do piso 1
+  const distinct=new Set(r.ys.map(y=>Math.round(y*100)/100)).size;
+  expect(distinct).toBeGreaterThan(5);                    // movimento contínuo (vários valores intermediários)
+  let maxJump=0;
+  for(let i=1;i<r.ys.length;i++)maxJump=Math.max(maxJump,Math.abs(r.ys[i]-r.ys[i-1]));
+  expect(maxJump).toBeLessThanOrEqual(2);                 // nenhum salto entre faixas num só frame
+  expect(r.finalFloor).toBe(1); expect(r.finalMode).toBe('walk');
+  expect(errors).toEqual([]);
+});
+
+test('T2.3d: ladrão só aparece com thiefVisible; helicóptero só com heliActive; ladrão interpola em trânsito', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.clearObstaclesProbe(); T.setLevel(1);
+    const m=T.minimapProbe();
+    // gate do ladrão: visível por padrão; some com thiefVisible=false; volta com true
+    const thiefShown=!!m.thief;
+    T.setThiefVisible(false); const hidden=!T.minimapProbe().thief;
+    T.setThiefVisible(true); const shownAgain=!!T.minimapProbe().thief;
+    // trânsito real do ladrão: sobe a escada 0→1 amostrando o minimapa a cada frame
+    T.placeThief(80,0);
+    const ys=[];
+    for(let i=0;i<40;i++){T.step(0.016);ys.push(T.minimapProbe().thief.y);}
+    // helicóptero: inativo após reset; ativo quando o ladrão alcança a cobertura
+    const heliBefore=!!T.minimapProbe().heli;
+    const c4=T.state().stairs.find(s=>s.to===4);
+    T.placeThief(c4.lowerX,3);
+    let thiefOnRoof=false;
+    for(let i=0;i<60;i++){T.step(0.016);if(T.state().thief.floor===4){thiefOnRoof=true;break;}}
+    const heliAfter=T.minimapProbe().heli;
+    T.freeze(false);
+    return {thiefShown,hidden,shownAgain,ys,heliBefore,thiefOnRoof,heliAfter,
+            roofBandY:m.bands[4].y, floor0BandY:m.bands[0].y};
+  });
+  expect(r.thiefShown).toBe(true);
+  expect(r.hidden).toBe(true);
+  expect(r.shownAgain).toBe(true);
+  // interpolação do ladrão em trânsito (mesma exigência do policial)
+  const distinct=new Set(r.ys.map(y=>Math.round(y*100)/100)).size;
+  expect(distinct).toBeGreaterThan(5);
+  let maxJump=0;
+  for(let i=1;i<r.ys.length;i++)maxJump=Math.max(maxJump,Math.abs(r.ys[i]-r.ys[i-1]));
+  expect(maxJump).toBeLessThanOrEqual(2);
+  // gate do helicóptero
+  expect(r.heliBefore).toBe(false);
+  expect(r.thiefOnRoof).toBe(true);
+  expect(r.heliAfter).not.toBeNull();
+  expect(r.heliAfter.y).toBe(r.roofBandY);   // marcador do heli na faixa do telhado
+  expect(r.heliAfter.x).toBeCloseTo(80*640/1920,5); // heli na extremidade oposta à última escada (heliX)
+  expect(errors).toEqual([]);
+});
+
+test('T2.3e: cabine do elevador em posição vertical contínua dentro do trilho', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.freeze(true);
+    // fase determinística: o loop rAF real deixa elev.y em fase arbitrária (e o policial,
+    // spawnado em ELEV_X, embarca no 1º step → modo 'manual' congela a cabine). Semear
+    // elev.y=line(0) e afastar o policial mantém o elevador em 'auto' (oscilação contínua).
+    T.setElevProbe(480-T.minimapProbe().MAPH);
+    T.clearObstaclesProbe(); T.placePlayer(300,0);
+    const m0=T.minimapProbe();
+    const ys=[];
+    for(let i=0;i<80;i++){T.step(0.016);ys.push(T.minimapProbe().cabin.y);}
+    T.freeze(false);
+    return {m0,ys};
+  });
+  // trilho: vertical, central, entre a faixa do último piso interno e a do piso 0
+  expect(r.m0.rail.x).toBeCloseTo(960*640/1920,5);
+  expect(r.m0.rail.yTop).toBe(r.m0.bands[3].y);
+  expect(r.m0.rail.yBottom).toBe(r.m0.bands[0].y);
+  // cabine: posição contínua (elev.y), nunca salta entre faixas, sempre dentro do trilho
+  const distinct=new Set(r.ys.map(y=>Math.round(y*100)/100)).size;
+  expect(distinct).toBeGreaterThan(5);
+  let maxJump=0;
+  for(let i=1;i<r.ys.length;i++)maxJump=Math.max(maxJump,Math.abs(r.ys[i]-r.ys[i-1]));
+  expect(maxJump).toBeLessThanOrEqual(1);
+  for(const y of r.ys){expect(y).toBeGreaterThanOrEqual(r.m0.rail.yTop-0.001);expect(y).toBeLessThanOrEqual(r.m0.rail.yBottom+0.001);}
+  expect(errors).toEqual([]);
+});
+
+test('T2.3f: pixels do canvas confirmam faixas, diagonal, marcadores e cabine desenhados', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(async ()=>{
+    const T=window.KK.test;
+    T.reset(); T.freeze(true); T.setLevel(1);
+    T.clearObstaclesProbe();
+    T.placePlayer(300,0);            // policial longe do elevador: marcadores não se sobrepõem
+    T.placeThief(1400,1);
+    await new Promise(res=>requestAnimationFrame(()=>requestAnimationFrame(res))); // ≥1 frame desenhado
+    const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+    const px=(x,y)=>{const d=ctx.getImageData(Math.round(x),Math.round(y),1,1).data;return [d[0],d[1],d[2]];};
+    const m=T.minimapProbe();
+    const out={
+      officer:px(m.player.x,m.player.y),          // quadrado azul do policial
+      thief:px(m.thief.x,m.thief.y),              // círculo vermelho do ladrão
+      band:px(12,m.bands[0].y-3),                 // faixa verde do piso 0 (linha pura, fora da janela de câmera)
+      roofBand:px(12,m.bands[4].y-3),             // faixa cinza do telhado
+      diag:px(Math.round((m.diagonals[0].x1+m.diagonals[0].x2)/2),Math.round((m.diagonals[0].y1+m.diagonals[0].y2)/2)),
+      cabinBorder:px(m.cabin.x-4,m.cabin.y),      // borda vazada da cabine (coluna esquerda)
+      stripBg:px(600,418),                         // fundo escuro do strip (linha da legenda, à direita das entradas)
+    };
+    T.freeze(false);
+    return out;
+  });
+  expect(r.officer).toEqual([68,136,255]);   // #48f
+  expect(r.thief).toEqual([255,68,68]);      // #f44
+  expect(r.band).toEqual([47,127,47]);       // #2f7f2f
+  expect(r.roofBand).toEqual([138,138,138]);// #8a8a8a
+  expect(r.diag).toEqual([238,238,136]);     // #ee8 (mesma família das escadas do cenário)
+  expect(r.cabinBorder).toEqual([51,204,255]);// #3cf
+  expect(r.stripBg).toEqual([17,17,17]);     // #111 fundo do minimapa
+  expect(errors).toEqual([]);
+});

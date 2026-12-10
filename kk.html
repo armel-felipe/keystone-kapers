@@ -50,7 +50,7 @@ function rnd(){ _rngState|=0; _rngState=_rngState+0x6D2B79F5|0;
   let t=Math.imul(_rngState^_rngState>>>15,1|_rngState);
   t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }
 function rndRange(a,b){ return a+rnd()*(b-a); }
-const W=640,H=480,HUD=60,MAPH=40,BH=76,IN=4,ROOF=4;
+const W=640,H=480,HUD=60,MAPH=64,BH=76,IN=4,ROOF=4; // MAPH 40→64 (Tarefa 2.3): spec §5 permite "reservar área maior" — +14px legenda, +10px folga nas faixas
 const WORLD_W=1920;
 const BX0=40,BX1=WORLD_W-40;
 const RAMPS=[80,WORLD_W-80];
@@ -662,6 +662,73 @@ function drawFloorBG(f){
   for(let x=BX0+140;x<BX1;x+=320){const col=['#c22','#46d','#da0'][((x/320+f)|0)%3];
     R(x-1,L-BH+9,20,24,'#ddd');R(x,L-BH+10,18,22,col);R(x,L-BH+10,18,2,'#fff');}
 }
+/* ============ MINIMAPA (Tarefa 2.3 — SPEC §5) ============ */
+/* Transformação ÚNICA de coordenadas: todo o minimapa (faixas, diagonais das escadas,
+   trilho, cabine, marcadores, janela da câmera) passa por mmX()/myFloor()/myWorld() —
+   sem geometria inline. Decisão consciente (spec §5 "reservar área maior se necessário"):
+   MAPH 40→64 reserva a linha da legenda (14px) e margem uniforme às 5 faixas
+   (geometria antiga: faixas de 8px em altura 40px, piso inferior colado em y=479). */
+const MAP_LEGEND_H=14;                          // altura da linha da legenda (topo do minimapa)
+const MAP_FLOOR_STEP=10;                          // px por piso (5 faixas: 0..IN)
+const MAP_BAND_HALF=3;                              // meia-altura da faixa (6px)
+const MAP_STAIR_SLANT=Math.round(14*W/WORLD_W);      // espelha o zigzag ±14px das escadas do cenário
+const mmX=x=>x*W/WORLD_W;                                                  // mundo x → minimapa x
+const myFloor=f=>H-MAPH+MAP_LEGEND_H+MAP_FLOOR_STEP/2+(IN-f)*MAP_FLOOR_STEP; // piso → y da faixa
+const myWorld=y=>H-MAPH+MAP_LEGEND_H+MAP_FLOOR_STEP/2+(y-line(IN))/BH*MAP_FLOOR_STEP; // y contínuo → minimapa y
+/* Legenda curta pt-BR: cada entidade tem FORMA própria (spec §5: não depender só de cor). */
+const MM_LEGEND=[['POLICIAL','#48f','square'],['LADRÃO','#f44','circle'],['HELI','#fff','triangle'],['CABINE','#3cf','hollow']];
+/* Formas dos marcadores — MESMA fonte para marcadores e swatches da legenda (forma ≠ cor). */
+function mmShape(shape,x,y,col){
+  if(shape==='square')R(x-3,y-3,6,6,col);
+  else if(shape==='circle'){ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fill();}
+  else if(shape==='triangle'){ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x,y-4);ctx.lineTo(x-4,y+3);ctx.lineTo(x+4,y+3);ctx.closePath();ctx.fill();}
+  else{R(x-4,y-3,8,1,col);R(x-4,y+2,8,1,col);R(x-4,y-3,1,6,col);R(x+3,y-3,1,6,col);} // retângulo vazado
+}
+/* Diagonais das escadas — fonte única: `stairs` (Tarefa 2.1). Base em +sg·slant, topo em
+   −sg·slant (sg=+1 na coluna esquerda): espelha o zigzag desenhado no cenário (degraus
+   rx+sg·14 → rx−sg·10.5 subindo). Meia-diagonal = coluna X da escada no cenário. */
+function mmStairDiag(s){const sg=s.lowerX<ELEV_X?1:-1;
+  return {from:s.from,to:s.to,side:s.side,x1:mmX(s.lowerX)+sg*MAP_STAIR_SLANT,y1:myFloor(s.from),
+          x2:mmX(s.upperX)-sg*MAP_STAIR_SLANT,y2:myFloor(s.to)};}
+function mmDiagLine(x1,y1,x2,y2,col){ // diagonal pixelada: blocos 2×2 interpolando as extremidades
+  const steps=Math.max(Math.abs(x2-x1),Math.abs(y2-y1));
+  for(let i=0;i<=steps;i++){const t=steps?i/steps:0;R(lerp(x1,x2,t)-1,lerp(y1,y2,t)-1,2,2,col);}}
+function drawMinimapLegend(top){
+  ctx.save();
+  ctx.font='bold 11px Courier New';ctx.textBaseline='middle';ctx.textAlign='left';
+  let x=8;
+  for(const [label,col,shape] of MM_LEGEND){
+    mmShape(shape,x+3,top+MAP_LEGEND_H/2,col);
+    ctx.fillStyle='#fff';ctx.fillText(label,x+10,top+MAP_LEGEND_H/2);
+    x+=10+ctx.measureText(label).width+18;
+  }
+  ctx.restore();
+}
+function drawMinimap(){
+  const top=H-MAPH;
+  R(0,top,W,MAPH,'#111');
+  drawMinimapLegend(top);
+  // 5 faixas de piso: telhado no topo, piso 0 na base (mesma ordem do cenário)
+  for(let f=0;f<=IN;f++){
+    const y=myFloor(f);
+    R(0,y-MAP_BAND_HALF,W,MAP_BAND_HALF*2,f===IN?'#8a8a8a':'#2f7f2f');
+    ctx.fillStyle=f===IN?'#aaa':'#3a9a3a';
+    for(let x=4;x<W;x+=16)ctx.fillRect(x,y-2,7,4); // textura da faixa
+  }
+  // 4 diagonais das escadas — ANTES dos marcadores (spec §5); fonte única: `stairs`
+  for(const s of stairs){const d=mmStairDiag(s);mmDiagLine(d.x1,d.y1,d.x2,d.y2,'#ee8');}
+  // trilho do elevador: vertical, entre os pisos internos (cabine não alcança cobertura — spec §6)
+  R(mmX(ELEV_X)-1,myFloor(IN-1)-MAP_BAND_HALF,3,myFloor(0)-myFloor(IN-1)+MAP_BAND_HALF*2,'#ee4');
+  // janela da câmera (viewport horizontal do cenário; antes dos marcadores, para ficarem por cima)
+  ctx.fillStyle='rgba(255,255,255,.25)';
+  ctx.fillRect(Math.round(mmX(camX)),top+MAP_LEGEND_H,Math.round(W*W/WORLD_W),MAPH-MAP_LEGEND_H);
+  // cabine: posição vertical CONTÍNUA (elev.y), forma vazada (≠ cor); apenas leitura (máquina de estados é Task 3.1)
+  mmShape('hollow',mmX(ELEV_X),myWorld(elev.y),'#3cf');
+  // marcadores (sempre por cima): em trânsito usam py/elev.y contínuos — interpolam, não saltam
+  if(thiefVisible)mmShape('circle',mmX(thief.x),myWorld(thief.py),'#f44');
+  mmShape('square',mmX(player.x),myWorld(player.py),'#48f');
+  if(heliActive)mmShape('triangle',mmX(heliX),myFloor(ROOF),'#fff');
+}
 function draw(){
   dith(0,0,W,HUD,'#6a5fd0','#6358c0');               // céu
   R(0,HUD,W,H-HUD-MAPH,'#3f8f2f');               // fundo verde
@@ -699,18 +766,7 @@ function draw(){
   ctx.fillText('▲'.repeat(Math.max(0,lives)),14,40);
   R(W-214,14,204,20,'#000');R(W-212,16,200,16,'#333');
   R(W-212,16,200*Math.max(0,timeLeft/timeMax),16,timeLeft/timeMax>0.3?'#0c0':'#c00');
-  // minimapa (escala horizontal do mundo: mx = x*W/WORLD_W)
-  R(0,H-MAPH,W,MAPH,'#111');
-  for(let f=0;f<=IN;f++){const y=H-MAPH+(IN-f)*8;
-    R(0,y,W,7,f===IN?'#8a8a8a':'#2f7f2f');
-    ctx.fillStyle=f===IN?'#777':'#1f5f1f';for(let x=4;x<W;x+=16)ctx.fillRect(x,y+1,7,5);}
-  // janela da câmera (antes dos marcadores, para eles ficarem por cima)
-  ctx.fillStyle='rgba(255,255,255,.25)';
-  ctx.fillRect(Math.round(camX*W/WORLD_W),H-MAPH,Math.round(W*W/WORLD_W),MAPH);
-  ctx.fillStyle='#ee4';ctx.fillRect(ELEV_X*W/WORLD_W-1,H-MAPH+2,3,MAPH-4);
-  ctx.fillStyle='#48f';ctx.fillRect(player.x*W/WORLD_W-3,H-MAPH+(IN-player.floor)*8+1,6,5);
-  if(thiefVisible){ctx.fillStyle='#f22';ctx.fillRect(thief.x*W/WORLD_W-3,H-MAPH+(IN-thief.floor)*8+1,6,5);}
-  if(heliActive&&Math.floor(performance.now()/200)%2){ctx.fillStyle='#000';ctx.fillRect(heliX*W/WORLD_W-5,H-MAPH+2,10,4);}
+  drawMinimap(); // Tarefa 2.3: minimapa sincronizado (SPEC §5) — transformação única mmX/myFloor/myWorld
 }
 
 /* ============ LOOP ============ */
@@ -772,7 +828,24 @@ window.KK.test = {
   spawnItemProbe(type,floor,x){ bonuses.push({type,floor,x,life:CONFIG.ITEM_LIFE}); }, // injeção direta p/ testes (fora do orçamento)
   clearObstaclesProbe(){ obstacles=[]; },
   setConfigProbe(k,v){ CONFIG[k]=v; },
-  state(){ return snapshot(); }
+  state(){ return snapshot(); },
+  /* Geometria COMPUTADA do minimapa (Tarefa 2.3): mesmas funções de transformação de draw()
+     (mmX/myFloor/myWorld + mmStairDiag) — o teste afirma a estrutura lógica real, não um mock. */
+  minimapProbe(){
+    return {
+      MAPH,legendH:MAP_LEGEND_H,floorStep:MAP_FLOOR_STEP,bandHalf:MAP_BAND_HALF,slant:MAP_STAIR_SLANT,
+      bands:[...Array(IN+1)].map((_,f)=>({floor:f,y:myFloor(f)})),
+      diagonals:stairs.map(mmStairDiag),
+      rail:{x:mmX(ELEV_X),yTop:myFloor(IN-1),yBottom:myFloor(0)},
+      cabin:{x:mmX(ELEV_X),y:myWorld(elev.y)},
+      player:{x:mmX(player.x),y:myWorld(player.py)},
+      thief:thiefVisible?{x:mmX(thief.x),y:myWorld(thief.py)}:null,
+      heli:heliActive?{x:mmX(heliX),y:myFloor(ROOF)}:null,
+      camera:{x:mmX(camX),w:W*W/WORLD_W},
+      legend:MM_LEGEND.map(e=>({label:e[0],shape:e[2]}))};
+  },
+  setThiefVisible(v){ thiefVisible=!!v; },
+  setElevProbe(y){ elev.y=y; }, // fase determinística p/ testes de exibição (a máquina de estados é Task 3.1; aqui só SEMEAR a posição lida pelo minimapa)
 };
 /* Snapshot defensivo: campos de fases futuras (elev.phase, heliState) ainda não existem — ler com guarda.
    `stairs` (Tarefa 2.1) já é fonte única de geometria: exposto diretamente. */
