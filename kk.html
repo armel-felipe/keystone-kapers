@@ -31,6 +31,12 @@
 
 <script>
 /* ============ CONFIG ============ */
+/* RNG determinístico (mulberry32) */
+let _rngState = 0x9e3779b9;
+function srand(seed){ _rngState = (seed>>>0) || 1; }
+function rnd(){ _rngState|=0; _rngState=_rngState+0x6D2B79F5|0;
+  let t=Math.imul(_rngState^_rngState>>>15,1|_rngState);
+  t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }
 const W=640,H=480,HUD=60,MAPH=40,BH=76,IN=4,ROOF=4;
 const WORLD_W=1920;
 const BX0=40,BX1=WORLD_W-40;
@@ -103,9 +109,9 @@ function showMsg(t,d=2){document.getElementById('msg').textContent=t;msgTimer=d;
 /* ============ OBSTÁCULOS ============ */
 function clearObstacles(){obstacles=[];bonuses=[];}
 function spawnObstacles(){
-  const pools=[0,1,2,3].map(()=>{const s=[...SLOTS];for(let i=s.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[s[i],s[j]]=[s[j],s[i]];}return s;});
+  const pools=[0,1,2,3].map(()=>{const s=[...SLOTS];for(let i=s.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[s[i],s[j]]=[s[j],s[i]];}return s;});
   const put=(type,f)=>{if(!pools[f].length)return;const x=pools[f].pop();
-    obstacles.push({type,floor:f,x,dir:Math.random()<0.5?-1:1,t:Math.random()*6,spin:0});};
+    obstacles.push({type,floor:f,x,dir:rnd()<0.5?-1:1,t:rnd()*6,spin:0});};
   const nCart=Math.min(10,2+level),nBall=Math.min(6,1+Math.floor(level/2)),
         nRad=level>=2?Math.min(6,1+Math.floor((level+1)/2)):0,nPl=level>=3?Math.min(4,level-1):0;
   for(let i=0;i<nCart;i++)put('cart',i%IN);
@@ -139,7 +145,7 @@ function updateThief(dt){
     const myRamp=rampXForFloor(thief.floor);
     if(thief.floor===ROOF){thief.dir=Math.sign(heliX-thief.x)||1;}          // no telhado corre ao helicóptero
     else if(thief.decTimer<=0){
-      thief.decTimer=Math.max(0.2,0.8-level*0.05)+Math.random()*0.4;
+      thief.decTimer=Math.max(0.2,0.8-level*0.05)+rnd()*0.4;
       const dx=player.x-thief.x;
       if(player.floor===thief.floor&&Math.abs(dx)<120)thief.dir=dx>0?-1:1; // foge
       else thief.dir=Math.sign(myRamp-thief.x)||1;                          // vai à escada do andar
@@ -228,9 +234,9 @@ function updatePlayer(dt){
 /* ============ ITENS DE TEMPO ============ */
 function updateBonuses(dt){
   bonusTimer-=dt;
-  if(bonusTimer<=0){bonusTimer=2.5+Math.random()*3;
-    if(bonuses.length<6){const f=Math.floor(Math.random()*IN);
-      bonuses.push({type:Math.random()<0.5?'bag':'jewel',floor:f,x:SLOTS[Math.floor(Math.random()*SLOTS.length)],life:8});}}
+  if(bonusTimer<=0){bonusTimer=2.5+rnd()*3;
+    if(bonuses.length<6){const f=Math.floor(rnd()*IN);
+      bonuses.push({type:rnd()<0.5?'bag':'jewel',floor:f,x:SLOTS[Math.floor(rnd()*SLOTS.length)],life:8});}}
   for(let i=bonuses.length-1;i>=0;i--){const b=bonuses[i];b.life-=dt;
     if(b.life<=0){bonuses.splice(i,1);continue;}
     if(b.floor===player.floor&&Math.abs(b.x-player.x)<14&&Math.abs(player.py-line(b.floor))<20){
@@ -460,7 +466,7 @@ function drawChar(x,feetY,crouch,isThief,moving){
 /* ============ EFEITOS (partículas) ============ */
 let particles=[];let flashT=0;
 function spawnParticles(x,y,n,col){for(let i=0;i<n;i++)particles.push(
-  {x,y,vx:(Math.random()-0.5)*120,vy:-Math.random()*120,life:0.4+Math.random()*0.3,col});}
+  {x,y,vx:(rnd()-0.5)*120,vy:-rnd()*120,life:0.4+rnd()*0.3,col});}
 function updateParticles(dt){for(let i=particles.length-1;i>=0;i--){const p=particles[i];
   p.life-=dt;if(p.life<=0){particles.splice(i,1);continue;}
   p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=600*dt;}}
@@ -555,9 +561,8 @@ function draw(){
 
 /* ============ LOOP ============ */
 const clock=performance.now.bind(performance);let prev=clock();
-function loop(){
-  requestAnimationFrame(loop);
-  const now=performance.now();let dt=Math.min((now-prev)/1000,0.05);prev=now;
+/* Simulação lógica: avança exatamente dt segundos (input→relógio→personagens→obstáculos→itens→colisões→captura→evento terminal). Sem desenho. */
+function stepSim(dt){
   if(msgTimer>0){msgTimer-=dt;if(msgTimer<=0)document.getElementById('msg').textContent='';}
   if(flashT>0)flashT-=dt;
   updateElev(dt);
@@ -569,8 +574,13 @@ function loop(){
     checkCollisions();
     timeLeft-=dt;if(timeLeft<=0)loseLife('TEMPO ESGOTADO');
     if(AC){sirenGain.gain.value=(player.floor===thief.floor&&Math.abs(player.x-thief.x)<200)?0.03:0;
-      if(sirenGain.gain.value>0)sirenOsc.frequency.value=420+260*Math.sin(now/110);}
+      if(sirenGain.gain.value>0)sirenOsc.frequency.value=420+260*Math.sin(performance.now()/110);}
   }
+}
+function loop(){
+  requestAnimationFrame(loop);
+  const now=performance.now();let dt=Math.min((now-prev)/1000,0.05);prev=now;
+  stepSim(dt);
   draw();
 }
 window.KK={get state(){return state},get score(){return score},get lives(){return lives},
@@ -578,6 +588,34 @@ window.KK={get state(){return state},get score(){return score},get lives(){retur
   get camX(){return camX},get timeLeft(){return timeLeft},
   get playerFloor(){return player.floor},get thiefFloor(){return thief.floor},
   get heliX(){return heliX},get rampXs(){return [0,1,2,3].map(f=>rampXForFloor(f))}};
+/* ============ HOOKS DE TESTE (T0.2) ============ */
+window.KK.test = {
+  ready: true,
+  seed(n){ srand(n); },
+  step(dt){ stepSim(dt); },
+  setKey(k,v){ keys[k]=v; },
+  key(k){ return !!keys[k]; },
+  pressOnce(k){ keys[k]=true; },
+  reset(){ level=1;score=0;lives=3;state='playing';paused=false;
+    document.getElementById('title').style.display='none';startLevel(); },
+  setLevel(n){ level=n; startLevel(); },
+  setTime(s){ timeLeft=s; },
+  setLives(n){ lives=n; },
+  setScore(n){ score=n; },
+  placePlayer(x,floor){ player.x=x; player.floor=floor; player.py=line(floor); player.vy=0; player.grounded=true; player.mode='walk'; },
+  placeThief(x,floor){ thief.x=x; thief.floor=floor; thief.py=line(floor); thief.mode='walk'; thiefVisible=true; },
+  state(){ return snapshot(); }
+};
+/* Snapshot defensivo: campos de fases futuras (elev.phase, heliState, stairs) ainda não existem — ler com guarda. */
+function snapshot(){ return { state, level, score, lives, timeLeft, paused,
+  player:{x:player.x,floor:player.floor,vy:player.vy,grounded:player.grounded,crouch:player.crouch,mode:player.mode},
+  thief:{x:thief.x,floor:thief.floor,mode:thief.mode,dir:thief.dir},
+  elev:{y:elev.y,stop:elev.stop,dir:elev.dir,phase:(typeof elev.phase!=='undefined'?elev.phase:null)},
+  obstacles:obstacles.map(o=>({type:o.type,floor:o.floor,x:o.x,dir:o.dir})),
+  bonuses:bonuses.map(b=>({type:b.type,floor:b.floor,x:b.x,life:b.life})),
+  heli:{active:heliActive,state:(typeof heliState!=='undefined'?heliState:null),x:heliX},
+  stairs:(typeof stairs!=='undefined'?stairs.map(s=>({from:s.from,to:s.to,side:s.side,lowerX:s.lowerX,upperX:s.upperX})):[]),
+  camX }; }
 loop();
 </script>
 </body>

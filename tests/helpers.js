@@ -3,8 +3,7 @@ const GAME_URL = 'file://' + path.resolve(__dirname, '..', 'kk.html');
 
 async function openGame(page) {
   await page.goto(GAME_URL);
-  // T0.1: o jogo base já expõe window.KK (getters de estado).
-  // T0.2 passará a exigir window.KK.test.ready quando o hook de teste existir.
-  await page.waitForFunction(() => !!window.KK);
+  // T0.2: o núcleo testável expõe window.KK.test.ready quando o jogo está pronto para testes.
+  await page.waitForFunction(() => window.KK && window.KK.test && window.KK.test.ready);
 }
 module.exports = { openGame, GAME_URL };
