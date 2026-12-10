@@ -31,6 +31,17 @@
 
 <script>
 /* ============ CONFIG ============ */
+/* Tunáveis centrais (Tarefa 1.1). Valores conforme SPEC §3.1/§4.1. */
+const CONFIG={
+  TIME_MAX:50, TIME_WARN:10, HIT_PENALTY:9, ITEM_TIME:9, ITEM_SCORE:50,
+  LIVES_MAX:4, LIFE_EVERY:10000, INVULN:0.75, PLANE_FATAL:true,
+  OFF_SPEED:180, JUMP_V:470, G:2000,
+  THIEF_SPEED0:102, THIEF_SPEED_MAX:170,
+  ELEV_SPEED:100, ELEV_OPEN:0.15, ELEV_HOLD:0.65, ELEV_CLOSE:0.15,
+  AI_FRONT_PERCEPT:200, AI_REAR_PERCEPT:100, AI_EVAL:[0.15,0.30], AI_FLIP_CD:0.45,
+  ITEM_BUDGET:4, ITEM_MAX_SIMUL:2, ITEM_INTERVAL:[5,8], ITEM_LIFE:8,
+  CART_SPEED0:75, CART_SPEED_MAX:135,
+};
 /* RNG determinístico (mulberry32) */
 let _rngState = 0x9e3779b9;
 function srand(seed){ _rngState = (seed>>>0) || 1; }
@@ -52,7 +63,7 @@ for(let x=140;x<WORLD_W-140;x+=80){
   if(RAMPS.some(r=>Math.abs(x-r)<50))continue;
   SLOTS.push(x);
 }
-const OFF_SPEED=180,JUMP_V=470,G=2000;
+const OFF_SPEED=CONFIG.OFF_SPEED,JUMP_V=CONFIG.JUMP_V,G=CONFIG.G;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
@@ -64,7 +75,7 @@ addEventListener('resize',fit);fit();
 function R(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h));}
 
 /* ============ ESTADO ============ */
-let state='title',level=1,score=0,lives=3,timeLeft=60,timeMax=60,paused=false;
+let state='title',level=1,score=0,lives=CONFIG.LIVES_MAX,timeLeft=CONFIG.TIME_MAX,timeMax=CONFIG.TIME_MAX,paused=false;
 let camX=0;
 let obstacles=[],bonuses=[],heliActive=false,heliT=0,bonusTimer=2,msgTimer=0;
 let heliX=80;
@@ -75,6 +86,35 @@ const elev={y:line(0),stop:0,dir:1,mode:'auto',target:0,speed:120};
 let thiefVisible=true;
 let prevUp=false,prevDown=false;
 
+/* ============ REGRAS CENTRAIS (Tarefa 1.1) ============ */
+/* Perfil de fase por nível: velocidades/contagens de obstáculos. Consumido pelas tasks seguintes. */
+function phaseProfile(level){
+  const L=Math.max(1,level);
+  const cart = L<3?0:clamp(75+(L-3)*6,75,135);
+  const plane= L<4?0:clamp(65+(L-4)*6,65,130);
+  const thief= clamp(CONFIG.THIEF_SPEED0+(L-1)*8,CONFIG.THIEF_SPEED0,CONFIG.THIEF_SPEED_MAX);
+  const ballHigh = L<5?0:clamp(0.25+(L-5)*0.05,0,0.6);
+  return { cartSpeed:cart, planeSpeed:plane, thiefSpeed:thief, ballHighRatio:ballHigh,
+    carts: L<3?0:Math.min(8,2+Math.floor(L/3)),
+    balls: Math.min(6,2+Math.floor(L/4)),
+    radios: L<2?0:Math.min(6,1+Math.floor(L/3)),
+    planes: L<4?0:Math.min(4,Math.floor((L-2)/2)) };
+}
+/* Relógio da tentativa: único ponto de entrada para ganho/perda de tempo (clamp 0..TIME_MAX). */
+function applyTimeDelta(delta){ timeLeft=clamp(timeLeft+delta,0,CONFIG.TIME_MAX); }
+/* Pontuação de captura: 100×s (fases 1–8), 200×s (9–16), 300×s (17+). */
+function captureScore(secondsLeft,level){
+  const s=Math.max(0,Math.ceil(secondsLeft));
+  const mult = level<=8?100 : level<=16?200 : 300;
+  return mult*s;
+}
+/* Pontuação central: concede 1 vida por múltiplo de LIFE_EVERY cruzado, até LIVES_MAX. */
+function addScore(points){
+  const before=score; score+=points;
+  const crossed=Math.floor(score/CONFIG.LIFE_EVERY)-Math.floor(before/CONFIG.LIFE_EVERY);
+  for(let i=0;i<crossed;i++){ if(lives<CONFIG.LIVES_MAX){ lives++; /*feedback*/ } }
+}
+
 /* ============ INPUT ============ */
 addEventListener('keydown',e=>{
   keys[e.key]=true;
@@ -84,17 +124,17 @@ addEventListener('keydown',e=>{
   if(e.key==='Escape'){if(state==='playing')endGame();}
   if(e.key==='Enter'&&state!=='playing'){
     initAudio();document.getElementById('title').style.display='none';
-    state='playing';paused=false;level=1;score=0;lives=3;startLevel();
+    state='playing';paused=false;level=1;score=0;lives=CONFIG.LIVES_MAX;startLevel();
   }
 });
 addEventListener('keyup',e=>{keys[e.key]=false;});
-function resetGame(){level=1;score=0;lives=3;state='playing';paused=false;
+function resetGame(){level=1;score=0;lives=CONFIG.LIVES_MAX;state='playing';paused=false;
   document.getElementById('title').style.display='none';startLevel();showMsg('JOGO REINICIADO',1.2);}
 function endGame(){state='gameover';showMsg('',0);
   const t=document.getElementById('title');t.style.display='flex';
   document.querySelector('#title h1').textContent='JOGO ENCERRADO';
   document.querySelector('#title .blink').textContent=`PONTUAÇÃO FINAL: ${score} — ENTER`;
-  level=1;score=0;lives=3;}
+  level=1;score=0;lives=CONFIG.LIVES_MAX;}
 
 /* ============ ÁUDIO ============ */
 let AC=null,sirenOsc=null,sirenGain=null;
@@ -281,7 +321,7 @@ function startLevel(){
   thief.floor=1;thief.x=ELEV_X;
   thief.py=line(1);thief.mode='walk';thief.dir=Math.sign(rampXForFloor(1)-ELEV_X)||1;thief.decTimer=0.4;thiefVisible=true;
   heliX=rampXForFloor(3)===RAMPS[0]?RAMPS[1]:RAMPS[0];
-  heliActive=false;timeMax=Math.max(30,60-(level-1)*5);timeLeft=timeMax;
+  heliActive=false;timeMax=CONFIG.TIME_MAX;timeLeft=timeMax; // tempo FIXO por tentativa (SPEC §3.1)
   spawnObstacles();
   showMsg(`FASE ${level} — ESCADA ${rampXForFloor(1)===RAMPS[0]?'ESQUERDA':'DIREITA'}`,1.6);
 }
@@ -561,6 +601,7 @@ function draw(){
 
 /* ============ LOOP ============ */
 const clock=performance.now.bind(performance);let prev=clock();
+let manualClock=false; // T1.1: freeze(true) → loop real não avança a sim; testes dirigem o tempo via KK.test.step(dt)
 /* Simulação lógica: avança exatamente dt segundos (input→relógio→personagens→obstáculos→itens→colisões→captura→evento terminal). Sem desenho. */
 function stepSim(dt){
   if(msgTimer>0){msgTimer-=dt;if(msgTimer<=0)document.getElementById('msg').textContent='';}
@@ -580,7 +621,7 @@ function stepSim(dt){
 function loop(){
   requestAnimationFrame(loop);
   const now=performance.now();let dt=Math.min((now-prev)/1000,0.05);prev=now;
-  stepSim(dt);
+  if(!manualClock)stepSim(dt);
   draw();
 }
 window.KK={get state(){return state},get score(){return score},get lives(){return lives},
@@ -596,12 +637,15 @@ window.KK.test = {
   setKey(k,v){ keys[k]=v; },
   key(k){ return !!keys[k]; },
   pressOnce(k){ keys[k]=true; },
-  reset(){ level=1;score=0;lives=3;state='playing';paused=false;
-    document.getElementById('title').style.display='none';startLevel(); },
+  reset(){ resetGame(); }, // DRY: mesmo caminho de estado inicial do jogo (lives/time via CONFIG)
   setLevel(n){ level=n; startLevel(); },
   setTime(s){ timeLeft=s; },
   setLives(n){ lives=n; },
   setScore(n){ score=n; },
+  captureScoreProbe(secondsLeft,level){ return captureScore(secondsLeft,level); },
+  grantItemProbe(type){ applyTimeDelta(CONFIG.ITEM_TIME); addScore(CONFIG.ITEM_SCORE); }, // bag/joa compartilham ITEM_TIME/ITEM_SCORE (SPEC §4)
+  addScoreProbe(points){ addScore(points); },
+  freeze(on){ manualClock=!!on; }, // salva-guarda de relógio determinístico: loop real para de avançar a sim
   placePlayer(x,floor){ player.x=x; player.floor=floor; player.py=line(floor); player.vy=0; player.grounded=true; player.mode='walk'; },
   placeThief(x,floor){ thief.x=x; thief.floor=floor; thief.py=line(floor); thief.mode='walk'; thiefVisible=true; },
   state(){ return snapshot(); }
