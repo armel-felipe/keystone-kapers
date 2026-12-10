@@ -24,7 +24,7 @@
   <p>Prédio 2D com <b>4 andares + cobertura</b>. Mundo com <b>scroll horizontal</b>: a câmera segue o policial e o <b>minimapa</b> mostra a extensão toda do mapa.</p>
   <p><b>Escadas rolantes em zigzag</b>: 1 por andar, alternando de lado a cada fase (↑/↓ nelas). <b>1 elevador central</b>: entre parado, ↑/↓ move andar a andar, ←/→ sai na parada.</p>
   <p><b>Carrinho</b> avança pelo chão e <b>quica fora do elevador</b>; <b>bola de praia</b> quica; <b>rádio</b> parado; <b>biplano</b> voa na altura da cabeça = <b>AGACHE (↓)</b>. Carrinho/bola/rádio = <b>SALTE (espaço)</b>.</p>
-  <p><b>💰 saco +5s</b> e <b>💎 joia +3s</b> recuperam tempo. O ladrão foge só por escadas até a <b>cobertura</b> (helicóptero). Captura = 2000 pts × tempo restante.</p>
+  <p><b>💰 saco +5s</b> e <b>💎 joia +3s</b> recuperam tempo. O ladrão foge só por escadas até a <b>cobertura</b> (helicóptero). Captura rende pontos conforme o tempo restante e a faixa de fase.</p>
   <p><b>R = reiniciar · Esc = encerrar · P = pausa</b></p>
   <p class="blink">&gt;&gt; PRESSIONE ENTER PARA COMEÇAR &lt;&lt;</p>
 </div>
@@ -206,7 +206,7 @@ function updateThief(dt){
   if(thief.floor===ROOF&&state==='playing'){
     if(!heliActive){heliActive=true;heliT=Math.max(3,7-level*0.5);showMsg('HELIÓPTERO NA COBERTURA!',1.5);}
     heliT-=dt;
-    if(heliT<=0||Math.abs(thief.x-heliX)<20){heliActive=false;thiefVisible=false;loseLife('O LADRÃO FUGIU DE HELICÓPTERO');return;}
+    if(heliT<=0||Math.abs(thief.x-heliX)<20){heliActive=false;thiefVisible=false;resolveAttempt('heli');return;}
   }
 }
 
@@ -298,11 +298,11 @@ function applyHit(o){
   if(state!=='playing')return;
   if(invulnT>0)return;
   const fatal=(o.type==='plane'&&CONFIG.PLANE_FATAL);
-  if(fatal){loseLife('BIPLANO: agache (↓)!');return;} // Task 1.3 introducirá resolveAttempt('time'/'plane')
+  if(fatal){resolveAttempt('plane');return;} // biplano letal: evento terminal único (Tarefa 1.3)
   applyTimeDelta(-CONFIG.HIT_PENALTY);
   invulnT=CONFIG.INVULN;
   showMsg('−9 s',0.6); beep(200,0.08,'square'); blinkT=0.3;
-  if(timeLeft<=0)loseLife('TEMPO ESGOTADO'); // tempo zerado por colisão → exatamente uma perda de vida
+  if(timeLeft<=0)resolveAttempt('time'); // tempo zerado por colisão → exatamente uma perda de vida
 }
 function checkCollisions(){
   if(player.mode!=='walk')return;
@@ -326,18 +326,33 @@ function checkCollisions(){
     }
   }
   for(const id of contactIds)if(!nowContact.has(id))contactIds.delete(id); // separação física libera o contato
-  if(thiefVisible&&player.floor===thief.floor&&player.mode==='walk'&&thief.mode==='walk'&&
-     Math.abs(player.x-thief.x)<16&&Math.abs(player.py-thief.py)<20)captureThief();
+  // Captura: só enquanto a tentativa está ativa (resolveAttempt + guarda terminalPending garantem
+  // um único desfecho por tick — SPEC §12/T22). Ordem de desempate: tempo zerado/fatal é resolvido
+  // antes disto no stepSim; captura prevalece sobre embarque inconcluso (fase posterior).
+  if(state==='playing'&&thiefVisible&&player.floor===thief.floor&&player.mode==='walk'&&thief.mode==='walk'&&
+     Math.abs(player.x-thief.x)<16&&Math.abs(player.py-thief.py)<20)resolveAttempt('capture');
 }
-function captureThief(){
-  const bonus=Math.round(2000*timeLeft/timeMax);
-  score+=bonus;fanfare();showMsg(`LADRÃO PEGO! +${bonus}`,2);
-  spawnParticles(thief.x,thief.py-18,16,'#f0c020');flashT=0.1;
-  heliActive=false;thiefVisible=true;level++;startLevel();
-}
-function loseLife(reason){
-  lives--;beep(160,0.35,'sawtooth',0.07);showMsg(reason+'  -1 VIDA',1.8);
-  if(lives<=0)endGame();else startLevel();
+/* ============ EVENTO TERMINAL (Tarefa 1.3) ============ */
+/* resolveAttempt é o ÚNICO resolvedor de eventos terminais: kind ∈ {'capture','time','plane','heli'}.
+   Guarda "um desfecho por tick": terminalPending é definido AQUI e limpo no FIM de stepSim (nunca aqui
+   dentro — senão um segundo evento terminal no mesmo tick vazaria). Ordem de desempate (SPEC §12):
+   tempo zerado/fatal ANTES de bônus/captura; captura prevalece sobre embarque inconcluso (fase posterior). */
+let terminalPending=null;
+const LOSS_REASON={time:'TEMPO ESGOTADO',plane:'BIPLANO: agache (↓)!',heli:'O LADRÃO FUGIU DE HELICÓPTERO'};
+function resolveAttempt(kind){
+  if(terminalPending) return; // guarda: um único desfecho por tick
+  terminalPending=kind;
+  if(kind==='capture'){
+    const pts=captureScore(timeLeft,level); addScore(pts); fanfare();
+    showMsg(`LADRÃO PEGO! +${pts}`,2);
+    spawnParticles(thief.x,thief.py-18,16,'#f0c020'); flashT=0.1;
+    heliActive=false; thiefVisible=true;
+    level++; startLevel(); // captura pontua, avança fase e reinicia a tentativa com 50 s
+  } else { // time | plane | heli — perda de vida
+    lives--; beep(160,0.35,'sawtooth',0.07);
+    showMsg((LOSS_REASON[kind]||kind)+'  -1 VIDA',1.8);
+    if(lives<=0){ endGame(); } else { startLevel(); }
+  }
 }
 function startLevel(){
   clearObstacles();
@@ -641,13 +656,15 @@ function stepSim(dt){
     updatePlayer(dt);updateThief(dt);updateObstacles(dt);updateBonuses(dt);updateParticles(dt);
     const camTarget=clamp(player.x-W/2,0,WORLD_W-W);
     camX+=(camTarget-camX)*Math.min(1,dt*6);
+    /* Ordem de desempate (SPEC §12): tempo zerado/fatal é resolvido ANTES de bônus/captura; captura
+       prevalece sobre embarque inconcluso (fase posterior). A guarda terminalPending (resolveAttempt)
+       garante um único desfecho terminal por tick — ela é limpa no fim de stepSim, não dentro dele. */
+    if(state==='playing'&&!paused){timeLeft-=dt;if(timeLeft<=0)resolveAttempt('time');}
     checkCollisions();
-    // relógio natural da tentativa: um único desfecho terminal por tick (SPEC §3.2) — se a colisão
-    // zerou o tempo (loseLife→startLevel/endGame), o decremento não dispara uma segunda perda
-    if(state==='playing'&&!paused){timeLeft-=dt;if(timeLeft<=0)loseLife('TEMPO ESGOTADO');}
     if(AC){sirenGain.gain.value=(player.floor===thief.floor&&Math.abs(player.x-thief.x)<200)?0.03:0;
       if(sirenGain.gain.value>0)sirenOsc.frequency.value=420+260*Math.sin(performance.now()/110);}
   }
+  terminalPending=null; // fim do tick: libera a guarda "um único desfecho por tick" (nunca limpar em resolveAttempt)
 }
 function loop(){
   requestAnimationFrame(loop);

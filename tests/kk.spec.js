@@ -145,3 +145,47 @@ test('T04: biplano em pé perde vida (PLANE_FATAL), agachado passa, modo não le
   });
   expect(c.lives).toBe(4); expect(Math.round(c.t)).toBe(41); // 50 − 9
 });
+
+/* ============ Tarefa 1.3: resolveAttempt — evento terminal único + transições ============ */
+
+test('T09: morrer na fase 6 reinicia fase 6, preserva score', async ({page})=>{
+  await openGame(page);
+  const r=await page.evaluate(()=>{ window.KK.test.reset(); window.KK.test.setLevel(6); window.KK.test.setScore(1234);
+    window.KK.test.setTime(0.001); window.KK.test.step(0.02);
+    return window.KK.test.state();});
+  expect(r.level).toBe(6); expect(r.score).toBe(1234); expect(Math.round(r.timeLeft)).toBe(50);
+});
+
+test('T22: captura e perda de vida no mesmo frame → um único desfecho', async ({page})=>{
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(5); T.setLives(1); T.setTime(0.001);
+    T.clearObstaclesProbe(); T.placePlayer(320,0); T.placeThief(320,0);
+    T.step(0.016); // mesmo tick: tempo zera (perda de vida) E captura é possível
+    const s=T.state();
+    return {state:s.state, level:s.level, lives:s.lives, score:s.score};
+  });
+  // Desempate (§12): tempo zerado prevalece → endGame; a captura do mesmo tick é bloqueada pela guarda
+  expect(r.state).toBe('gameover');
+  expect(r.level).toBe(1);   // sem a guarda, o capture do mesmo tick faria level++ → 2 após endGame
+  expect(r.lives).toBe(4);   // endGame repõe vidas para a próxima partida
+  expect(r.score).toBe(0);   // endGame zera a pontuação; nenhum desfecho extra no mesmo tick
+});
+
+test('T22b: captura pontua via captureScore, avança fase e reinicia com 50s', async ({page})=>{
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(3); T.setLives(4); T.setLevel(1); T.setTime(30);
+    T.clearObstaclesProbe(); T.placePlayer(320,0); T.placeThief(320,0);
+    T.step(0.016);
+    const s=T.state();
+    return {state:s.state, score:s.score, level:s.level, lives:s.lives, t:s.timeLeft};
+  });
+  expect(r.state).toBe('playing');
+  expect(r.score).toBe(3000);          // captureScore(30,1)=100×30 (mesma fonte do T07)
+  expect(r.level).toBe(2);             // captura avança fase
+  expect(r.lives).toBe(4);             // captura não custa vida
+  expect(Math.round(r.t)).toBe(50);    // tentativa reinicia com 50 s
+});
