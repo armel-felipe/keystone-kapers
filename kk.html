@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Keystone Kapers 2D — Atari Style</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  canvas{image-rendering:pixelated;background:#6a5fd0}
+  #title{position:fixed;inset:0;background:rgba(10,5,40,.93);color:#fff;font-family:'Courier New',monospace;
+         display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:5}
+  #title h1{color:#f33;font-size:44px;text-shadow:3px 3px 0 #000;margin:0 0 10px}
+  #title p{font-size:16px;margin:4px;max-width:760px}
+  #title .blink{animation:b 1s infinite;color:#0f0;font-size:20px;margin-top:12px}
+  @keyframes b{50%{opacity:0}}
+  #msg{position:fixed;top:34%;left:0;right:0;text-align:center;color:#ff0;font-family:'Courier New',monospace;
+       font-size:30px;font-weight:bold;text-shadow:3px 3px 0 #000;z-index:4;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="cv" width="640" height="480"></canvas>
+<div id="msg"></div>
+<div id="title">
+  <h1>KEYSTONE KAPERS</h1>
+  <p>Prédio 2D com <b>4 andares + cobertura</b>. Mundo com <b>scroll horizontal</b>: a câmera segue o policial e o <b>minimapa</b> mostra a extensão toda do mapa.</p>
+  <p><b>Escadas rolantes em zigzag</b>: 1 por andar, alternando de lado a cada fase (↑/↓ nelas). <b>1 elevador central</b>: entre parado, ↑/↓ move andar a andar, ←/→ sai na parada.</p>
+  <p><b>Carrinho</b> avança pelo chão e <b>quica fora do elevador</b>; <b>bola de praia</b> quica; <b>rádio</b> parado; <b>biplano</b> voa na altura da cabeça = <b>AGACHE (↓)</b>. Carrinho/bola/rádio = <b>SALTE (espaço)</b>.</p>
+  <p><b>💰 saco +5s</b> e <b>💎 joia +3s</b> recuperam tempo. O ladrão foge só por escadas até a <b>cobertura</b> (helicóptero). Captura = 2000 pts × tempo restante.</p>
+  <p><b>R = reiniciar · Esc = encerrar · P = pausa</b></p>
+  <p class="blink">&gt;&gt; PRESSIONE ENTER PARA COMEÇAR &lt;&lt;</p>
+</div>
+
+<script>
+/* ============ CONFIG ============ */
+const W=640,H=480,HUD=60,MAPH=40,BH=76,IN=4,ROOF=4;
+const WORLD_W=1920;
+const BX0=40,BX1=WORLD_W-40;
+const RAMPS=[80,WORLD_W-80];
+const ELEV_X=WORLD_W/2;
+const baseLeft=l=>(l%2===1);
+// lê o global mutável level por design (re-side das escadas acontece em startLevel())
+function rampXForFloor(f){if(f>=ROOF)return -1;const left=((f+(baseLeft(level)?0:1))%2)===0;return left?RAMPS[0]:RAMPS[1];}
+const line=f=>H-MAPH-f*BH;
+const SLOTS=[];
+for(let x=140;x<WORLD_W-140;x+=80){
+  if(Math.abs(x-ELEV_X)<60)continue;
+  if(RAMPS.some(r=>Math.abs(x-r)<50))continue;
+  SLOTS.push(x);
+}
+const OFF_SPEED=180,JUMP_V=470,G=2000;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const ease=t=>t*t*(3-2*t);
+
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+ctx.imageSmoothingEnabled=false;
+function fit(){const s=Math.min(innerWidth/W,innerHeight/H);cv.style.width=W*s+'px';cv.style.height=H*s+'px';}
+addEventListener('resize',fit);fit();
+function R(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h));}
+
+/* ============ ESTADO ============ */
+let state='title',level=1,score=0,lives=3,timeLeft=60,timeMax=60,paused=false;
+let camX=0;
+let obstacles=[],bonuses=[],heliActive=false,heliT=0,bonusTimer=2,msgTimer=0;
+let heliX=80;
+const keys={};
+const player={x:320,floor:0,py:line(0),vy:0,grounded:true,crouch:false,moving:false,mode:'walk',rampX:0,rampFrom:0,rampTo:0,rampT:0,ride:null};
+const thief={x:60,floor:1,py:line(1),mode:'walk',moving:false,dir:1,decTimer:0,rampX:0,rampFrom:0,rampTo:0,rampT:0};
+const elev={y:line(0),stop:0,dir:1,mode:'auto',target:0,speed:120};
+let thiefVisible=true;
+let prevUp=false,prevDown=false;
+
+/* ============ INPUT ============ */
+addEventListener('keydown',e=>{
+  keys[e.key]=true;
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();
+  if(e.key==='p'||e.key==='P'){if(state==='playing'){paused=!paused;showMsg(paused?'PAUSA':'',paused?999:0);}}
+  if(e.key==='r'||e.key==='R'){if(state==='playing'||state==='gameover')resetGame();}
+  if(e.key==='Escape'){if(state==='playing')endGame();}
+  if(e.key==='Enter'&&state!=='playing'){
+    initAudio();document.getElementById('title').style.display='none';
+    state='playing';paused=false;level=1;score=0;lives=3;startLevel();
+  }
+});
+addEventListener('keyup',e=>{keys[e.key]=false;});
+function resetGame(){level=1;score=0;lives=3;state='playing';paused=false;
+  document.getElementById('title').style.display='none';startLevel();showMsg('JOGO REINICIADO',1.2);}
+function endGame(){state='gameover';showMsg('',0);
+  const t=document.getElementById('title');t.style.display='flex';
+  document.querySelector('#title h1').textContent='JOGO ENCERRADO';
+  document.querySelector('#title .blink').textContent=`PONTUAÇÃO FINAL: ${score} — ENTER`;
+  level=1;score=0;lives=3;}
+
+/* ============ ÁUDIO ============ */
+let AC=null,sirenOsc=null,sirenGain=null;
+function initAudio(){if(AC)return;try{AC=new (window.AudioContext||window.webkitAudioContext)();
+  sirenOsc=AC.createOscillator();sirenGain=AC.createGain();sirenOsc.type='sawtooth';sirenGain.gain.value=0;
+  sirenOsc.connect(sirenGain);sirenGain.connect(AC.destination);sirenOsc.start();}catch(e){}}
+function beep(f,d=0.1,t='square',v=0.05){if(!AC)return;try{const o=AC.createOscillator(),g=AC.createGain();
+  o.type=t;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){}}
+function fanfare(){[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,0.16,'square',0.06),i*120));}
+function showMsg(t,d=2){document.getElementById('msg').textContent=t;msgTimer=d;}
+
+/* ============ OBSTÁCULOS ============ */
+function clearObstacles(){obstacles=[];bonuses=[];}
+function spawnObstacles(){
+  const pools=[0,1,2,3].map(()=>{const s=[...SLOTS];for(let i=s.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[s[i],s[j]]=[s[j],s[i]];}return s;});
+  const put=(type,f)=>{if(!pools[f].length)return;const x=pools[f].pop();
+    obstacles.push({type,floor:f,x,dir:Math.random()<0.5?-1:1,t:Math.random()*6,spin:0});};
+  const nCart=Math.min(10,2+level),nBall=Math.min(6,1+Math.floor(level/2)),
+        nRad=level>=2?Math.min(6,1+Math.floor((level+1)/2)):0,nPl=level>=3?Math.min(4,level-1):0;
+  for(let i=0;i<nCart;i++)put('cart',i%IN);
+  for(let i=0;i<nBall;i++)put('ball',i%IN);
+  for(let i=0;i<nRad;i++)put('radio',(i+1)%IN);
+  for(let i=0;i<nPl;i++)put('plane',(i+2)%IN);
+}
+function updateObstacles(dt){
+  for(const o of obstacles){
+    o.t+=dt;o.spin+=dt*20;
+    if(o.type==='cart'){ // avança pelo chão; recua antes do elevador
+      o.x+=o.dir*(60+level*8)*dt;
+      if(o.x<BX0+20){o.x=BX0+20;o.dir=1;} if(o.x>BX1-20){o.x=BX1-20;o.dir=-1;}
+      if(Math.abs(o.x-ELEV_X)<34&&Math.sign(ELEV_X-o.x)===o.dir)o.dir*=-1;
+    }else if(o.type==='ball'){
+      o.x+=o.dir*(70+level*8)*dt;
+      if(o.x<BX0+14){o.x=BX0+14;o.dir=1;} if(o.x>BX1-14){o.x=BX1-14;o.dir=-1;}
+    }else if(o.type==='plane'){
+      o.x+=o.dir*(50+level*6)*dt;
+      if(o.x<BX0+24){o.x=BX0+24;o.dir=1;} if(o.x>BX1-24){o.x=BX1-24;o.dir=-1;}
+    }
+  }
+}
+
+/* ============ IA DO LADRÃO (só escadas rolantes) ============ */
+function updateThief(dt){
+  const speed=Math.min(170,90+level*12);
+  thief.moving=true;
+  if(thief.mode==='walk'){
+    thief.decTimer-=dt;
+    const myRamp=rampXForFloor(thief.floor);
+    if(thief.floor===ROOF){thief.dir=Math.sign(heliX-thief.x)||1;}          // no telhado corre ao helicóptero
+    else if(thief.decTimer<=0){
+      thief.decTimer=Math.max(0.2,0.8-level*0.05)+Math.random()*0.4;
+      const dx=player.x-thief.x;
+      if(player.floor===thief.floor&&Math.abs(dx)<120)thief.dir=dx>0?-1:1; // foge
+      else thief.dir=Math.sign(myRamp-thief.x)||1;                          // vai à escada do andar
+    }
+    thief.x+=thief.dir*speed*dt;
+    if(thief.floor<ROOF&&Math.abs(thief.x-myRamp)<14){ // sobe a escada rolante do andar
+      thief.mode='ramp';thief.rampX=myRamp;thief.rampFrom=thief.floor;thief.rampTo=thief.floor+1;thief.rampT=0;
+      thief.x=myRamp+(myRamp<ELEV_X?14:-14);beep(300,0.05,'sine',0.03);
+    }
+    thief.x=clamp(thief.x,BX0+10,BX1-10);
+    thief.py=line(thief.floor);
+  }else{
+    thief.rampT+=dt/0.5;const t=ease(Math.min(1,thief.rampT));
+    thief.py=lerp(line(thief.rampFrom),line(thief.rampTo),t);
+    thief.x=lerp(thief.rampX+(thief.rampX<ELEV_X?14:-14),thief.rampX+(thief.rampX<ELEV_X?-14:14),t);
+    if(thief.rampT>=1){thief.floor=thief.rampTo;thief.py=line(thief.floor);thief.mode='walk';}
+  }
+  if(thief.floor===ROOF&&state==='playing'){
+    if(!heliActive){heliActive=true;heliT=Math.max(3,7-level*0.5);showMsg('HELIÓPTERO NA COBERTURA!',1.5);}
+    heliT-=dt;
+    if(heliT<=0||Math.abs(thief.x-heliX)<20){heliActive=false;thiefVisible=false;loseLife('O LADRÃO FUGIU DE HELICÓPTERO');return;}
+  }
+}
+
+/* ============ ELEVADOR (1, no meio; auto troca direção nas pontas) ============ */
+function updateElev(dt){
+  if(elev.mode==='auto'){
+    elev.y+=elev.dir*elev.speed*dt;
+    if(elev.y<=line(IN-1)){elev.y=line(IN-1);elev.dir=1;}
+    if(elev.y>=line(0)){elev.y=line(0);elev.dir=-1;}
+    elev.stop=Math.round((line(0)-elev.y)/BH);
+  }else{
+    const ty=line(elev.target);
+    elev.y+=clamp(ty-elev.y,-elev.speed*dt,elev.speed*dt);
+    if(Math.abs(elev.y-ty)<1)elev.y=ty;
+  }
+}
+
+/* ============ JOGADOR ============ */
+function inRamp(x,floor){const rx=floor>=ROOF?rampXForFloor(ROOF-1):rampXForFloor(floor);return Math.abs(x-rx)<20;}
+function updatePlayer(dt){
+  const up=keys['ArrowUp'],down=keys['ArrowDown'],left=keys['ArrowLeft'],right=keys['ArrowRight'],jump=keys[' '];
+  player.crouch=false;
+  if(player.mode==='walk'){
+    let mv=0;if(left)mv=-1;if(right)mv=1;
+    player.moving=Math.abs(mv)>0;
+    player.x=clamp(player.x+mv*OFF_SPEED*dt,BX0+10,BX1-10);   // extensão TOTAL do mapa
+    if(down&&player.grounded&&!inRamp(player.x,player.floor)&&Math.abs(player.x-ELEV_X)>24)player.crouch=true;
+    if(jump&&player.grounded&&!player.crouch){player.vy=JUMP_V;player.grounded=false;beep(320,0.06,'square');}
+    if(!player.grounded){player.vy-=G*dt;player.py-=player.vy*dt;
+      if(player.py>=line(player.floor)){player.py=line(player.floor);player.vy=0;player.grounded=true;
+        spawnParticles(player.x,player.py,6,'#cfc');}}
+    if(player.grounded&&inRamp(player.x,player.floor)){
+      const rx=rampXForFloor(player.floor);
+      if(up&&player.floor<ROOF){player.mode='ramp';player.rampX=rx;player.rampFrom=player.floor;player.rampTo=player.floor+1;player.rampT=0;player.grounded=false;}
+      else if(down&&player.floor>0){player.mode='ramp';player.rampX=rx;player.rampFrom=player.floor;player.rampTo=player.floor-1;player.rampT=0;player.grounded=false;}
+    }
+    if(player.grounded&&!left&&!right&&Math.abs(player.x-ELEV_X)<24){
+      for(const fy of [line(0),line(1),line(2),line(3)]){
+        if(Math.abs(player.py-fy)<10){player.mode='ride';elev.mode='manual';elev.stop=Math.round((line(0)-fy)/BH);elev.target=elev.stop;
+          showMsg('↑↓ move · ←→ sai',1.5);beep(700,0.06,'sine');break;}
+      }
+    }
+  }
+  else if(player.mode==='ramp'){
+    player.moving=true;
+    player.rampT+=dt/0.5;const t=ease(Math.min(1,player.rampT));
+    player.py=lerp(line(player.rampFrom),line(player.rampTo),t);
+    player.x=lerp(player.rampX+(player.rampX<ELEV_X?14:-14),player.rampX+(player.rampX<ELEV_X?-14:14),t);
+    if(player.rampT>=1){player.floor=player.rampTo;player.py=line(player.floor);player.mode='walk';player.grounded=true;}
+  }
+  else if(player.mode==='ride'){
+    player.moving=false;
+    player.py=elev.y;player.x=ELEV_X;
+    const upNow=!!keys['ArrowUp'],downNow=!!keys['ArrowDown'];
+    if(upNow&&!prevUp)elev.target=clamp(elev.stop+1,0,IN-1),elev.stop=elev.target;
+    if(downNow&&!prevDown)elev.target=clamp(elev.stop-1,0,IN-1),elev.stop=elev.target;
+    if((left||right)&&Math.abs(elev.y-line(elev.stop))<2){
+      player.floor=elev.stop;player.py=line(elev.stop);player.mode='walk';player.grounded=true;
+      elev.mode='auto';elev.dir=elev.stop>=IN-1?-1:1;
+    }
+  }
+  prevUp=!!keys['ArrowUp'];prevDown=!!keys['ArrowDown'];
+}
+
+/* ============ ITENS DE TEMPO ============ */
+function updateBonuses(dt){
+  bonusTimer-=dt;
+  if(bonusTimer<=0){bonusTimer=2.5+Math.random()*3;
+    if(bonuses.length<6){const f=Math.floor(Math.random()*IN);
+      bonuses.push({type:Math.random()<0.5?'bag':'jewel',floor:f,x:SLOTS[Math.floor(Math.random()*SLOTS.length)],life:8});}}
+  for(let i=bonuses.length-1;i>=0;i--){const b=bonuses[i];b.life-=dt;
+    if(b.life<=0){bonuses.splice(i,1);continue;}
+    if(b.floor===player.floor&&Math.abs(b.x-player.x)<14&&Math.abs(player.py-line(b.floor))<20){
+      if(b.type==='bag'){timeLeft=Math.min(timeMax,timeLeft+5);score+=25;showMsg('SACO! +5s',1);beep(900,0.1,'sine');}
+      else{timeLeft=Math.min(timeMax,timeLeft+3);score+=50;showMsg('JOIA! +3s',1);beep(1300,0.1,'sine');}
+      spawnParticles(b.x,line(b.floor)-12,8,b.type==='bag'?'#f0c020':'#38d8d8');
+      bonuses.splice(i,1);}
+  }
+}
+
+/* ============ COLISÕES ============ */
+function checkCollisions(){
+  if(player.mode!=='walk')return;
+  const h=player.crouch?22:44,top=player.py-h,bottom=player.py;
+  for(const o of obstacles){
+    if(o.floor!==player.floor)continue;
+    const L=line(o.floor);
+    if(o.type==='plane'){const pb=L-34,pt=L-48;
+      if(Math.abs(o.x-player.x)<26&&top<pb&&bottom>pt){loseLife('BIPLANO: agache (↓)!');return;}}
+    else if(o.type==='ball'){const cy=L-8-Math.abs(Math.sin(o.t*5))*10;
+      if(Math.abs(o.x-player.x)<12&&bottom>cy-12&&top<cy+12){loseLife('BOLA DE PRAIA: salte!');return;}}
+    else{const oh=30;
+      if(Math.abs(o.x-player.x)<15&&bottom>L-oh){loseLife(o.type==='radio'?'RÁDIO: salte!':'CARRINHO: salte!');return;}}
+  }
+  if(thiefVisible&&player.floor===thief.floor&&player.mode==='walk'&&thief.mode==='walk'&&
+     Math.abs(player.x-thief.x)<16&&Math.abs(player.py-thief.py)<20)captureThief();
+}
+function captureThief(){
+  const bonus=Math.round(2000*timeLeft/timeMax);
+  score+=bonus;fanfare();showMsg(`LADRÃO PEGO! +${bonus}`,2);
+  spawnParticles(thief.x,thief.py-18,16,'#f0c020');flashT=0.1;
+  heliActive=false;thiefVisible=true;level++;startLevel();
+}
+function loseLife(reason){
+  lives--;beep(160,0.35,'sawtooth',0.07);showMsg(reason+'  -1 VIDA',1.8);
+  if(lives<=0)endGame();else startLevel();
+}
+function startLevel(){
+  clearObstacles();
+  player.x=ELEV_X;player.floor=0;player.py=line(0);player.vy=0;player.grounded=true;player.mode='walk';
+  camX=clamp(player.x-W/2,0,WORLD_W-W);
+  thief.floor=1;thief.x=ELEV_X;
+  thief.py=line(1);thief.mode='walk';thief.dir=Math.sign(rampXForFloor(1)-ELEV_X)||1;thief.decTimer=0.4;thiefVisible=true;
+  heliX=rampXForFloor(3)===RAMPS[0]?RAMPS[1]:RAMPS[0];
+  heliActive=false;timeMax=Math.max(30,60-(level-1)*5);timeLeft=timeMax;
+  spawnObstacles();
+  showMsg(`FASE ${level} — ESCADA ${rampXForFloor(1)===RAMPS[0]?'ESQUERDA':'DIREITA'}`,1.6);
+}
+
+/* ============ SPRITES ============ */
+const PAL={k:'#101010',w:'#f0f0f0',W:'#b8b8c8',b:'#2244cc',B:'#4477ee',d:'#112288',
+  s:'#f0c090',S:'#c89060',h:'#181818',H:'#3a3a4a',
+  r:'#cc2233',R:'#881122',y:'#f0c020',Y:'#b08010',g:'#2f8f2f',G:'#1c5c1c',
+  t:'#38c8c8',o:'#e07020',O:'#a04010',p:'#884422',P:'#5c2c14',
+  m:'#999999',M:'#555566',c:'#38d8d8',C:'#1898a8'};
+function drawSpr(grid,x,feetY,flip){
+  const S=3,h=grid.length,w=grid[0].length;
+  const x0=Math.round(x-w*S/2),y0=Math.round(feetY-h*S);
+  for(let r=0;r<h;r++){const row=grid[r];
+    for(let c=0;c<w;c++){const ch=flip?row[w-1-c]:row[c];
+      if(ch==='.')continue;const col=PAL[ch];if(!col)continue;
+      ctx.fillStyle=col;ctx.fillRect(x0+c*S,y0+r*S,S,S);}}
+}
+const SPR={
+officerA:[
+"......kkkk......",
+".....kHHHHk.....",
+".....khhhhk.....",
+".....ksSSsk.....",
+".....ksksks.....",
+".....kssssk.....",
+"...kbbbbbbbbk...",
+"...kBbbbbbbdk...",
+"...kBbbbbbbdk...",
+"....kbbbbbbk....",
+"....kdd..ddk....",
+"....kdd..ddk....",
+"....kdd..ddk....",
+"....kdd..ddk....",
+"....kk....kk....",
+"....kk....kk...."],
+officerB:[
+"......kkkk......",
+".....kHHHHk.....",
+".....khhhhk.....",
+".....ksSSsk.....",
+".....ksksks.....",
+".....kssssk.....",
+"...kbbbbbbbbk...",
+"...kBbbbbbbdk...",
+"...kBbbbbbbdk...",
+"....kbbbbbbk....",
+"....kdd..ddk....",
+"...kdd....ddk...",
+"..kdd......ddk..",
+"..kdd......ddk..",
+"..kk........kk..",
+"..kk........kk.."],
+officerCrouch:[
+"................",
+"................",
+"................",
+"................",
+"................",
+"................",
+"......kkkk......",
+".....kHHHHk.....",
+".....khhhhk.....",
+".....ksSSsk.....",
+".....ksksks.....",
+".....kssssk.....",
+"...kbbbbbbbbk...",
+"..kbbbbbbbbbbk..",
+"..kdd......ddk..",
+"..kk........kk.."],
+thiefA:[
+"......kkkk......",
+".....kwwwwk.....",
+".....kWWWWk.....",
+".....ksSSsk.....",
+".....ksksks.....",
+".....kssssk.....",
+"...kwwwwwwwwk...",
+"...kkkkkkkkkk...",
+"...kWWWWWWWWk...",
+"...kkkkkkkkkk...",
+"....khhhhhhk....",
+"....khh..hhk....",
+"....khh..hhk....",
+"....khh..hhk....",
+"....kk....kk....",
+"....kk....kk...."],
+thiefB:[
+"......kkkk......",
+".....kwwwwk.....",
+".....kWWWWk.....",
+".....ksSSsk.....",
+".....ksksks.....",
+".....kssssk.....",
+"...kwwwwwwwwk...",
+"...kkkkkkkkkk...",
+"...kWWWWWWWWk...",
+"...kkkkkkkkkk...",
+"....khhhhhhk....",
+"...khh....hhk...",
+"..khh......hhk..",
+"..khh......hhk..",
+"..kk........kk..",
+"..kk........kk.."],
+cart:[
+".kkkkkkkkkkkkkk.",
+".wwwwwwwwwwwwww.",
+".w.w.w.w.w.w.w.w",
+".wwwwwwwwwwwwww.",
+".W.W.W.W.W.W.W.W",
+".WWWWWWWWWWWWWW.",
+".w.w.w.w.w.w.w.w",
+".mmmmmmmmmmmmmm.",
+"..kk........kk..",
+"..kk........kk.."],
+ballA:[
+"..rryy..",
+".rRyyYy.",
+"rRRyyYYr",
+"RRrryyYY",
+"RRrryyYY",
+"rRRyyYYr",
+".RRYYRR.",
+"..RRYY.."],
+radio:[
+"............m...",
+".kkkkkkkkkkkkkk.",
+".pppppppppppppp.",
+".pkkkkkkpppyyyy.",
+".pkkkkkkpppyyyy.",
+".pkkkkkkpppyyyy.",
+".pppppppppppppp.",
+".PPPPPPPPPPPPPP.",
+".pppppppppppppp.",
+".kkkkkkkkkkkkkk."],
+plane:[
+"rr..............",
+"rrkkkkkkkkkkkk..",
+".RRrrrrrrrrrrrrm",
+"..mmmmmmmmmmmm..",
+".....k......k...",
+"....kk......kk.."],
+bag:[
+"..yyyy..",
+".y....y.",
+"yy....yy",
+"yyyyyyyy",
+"yyyyyyyy",
+".yyyyyy.",
+"..YYYY..",
+"..YYYY.."],
+jewel:[
+"...cc...",
+"..cccc..",
+".cccccc.",
+"cccccccc",
+".cccccc.",
+"..cccc..",
+"...cc...",
+"........"],
+heli:[
+"..kkkkkkkkkk..",
+".kkkkkkkkkkkk.",
+"kkkkkkkkkkkkkk",
+".kk..kkkk..kk.",
+"..k........k.."]
+};
+let animT=0; // atualizar em loop(): animT+=dt quando em movimento
+function drawChar(x,feetY,crouch,isThief,moving){
+  if(isThief){
+    const g=!moving?SPR.thiefA:(Math.floor(animT*8)%2?SPR.thiefB:SPR.thiefA);
+    drawSpr(g,x,feetY,false);
+    // saco de mercadorias balançando ao lado
+    const sw=Math.sin(performance.now()/180)*4;
+    R(x+(moving?16:12),feetY-21+sw,10,12,'#da0');R(x+(moving?16:12)+2,feetY-25+sw,6,4,'#862');
+  }else{
+    const g=crouch?SPR.officerCrouch:(!moving?SPR.officerA:(Math.floor(animT*8)%2?SPR.officerB:SPR.officerA));
+    drawSpr(g,x,feetY,false);
+    R(x-2,feetY-27,4,4,'#fd3'); // distintivo no peito (rosto limpo, como no original)
+  }
+}
+/* ============ EFEITOS (partículas) ============ */
+let particles=[];let flashT=0;
+function spawnParticles(x,y,n,col){for(let i=0;i<n;i++)particles.push(
+  {x,y,vx:(Math.random()-0.5)*120,vy:-Math.random()*120,life:0.4+Math.random()*0.3,col});}
+function updateParticles(dt){for(let i=particles.length-1;i>=0;i--){const p=particles[i];
+  p.life-=dt;if(p.life<=0){particles.splice(i,1);continue;}
+  p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=600*dt;}}
+
+/* ============ DESENHO ============ */
+function drawObstacle(o){
+  const L=line(o.floor),x=o.x;
+  if(o.type==='cart')drawSpr(SPR.cart,x,L,false);
+  else if(o.type==='ball'){const cy=L-8-Math.abs(Math.sin(o.t*5))*10;
+    drawSpr(SPR.ballA,x,cy+12,false);} // ballA já é redonda; girar = trocar paleta por frame
+  else if(o.type==='radio')drawSpr(SPR.radio,x,L,false);
+  else if(o.type==='plane')drawSpr(SPR.plane,x,L-34,false);
+}
+function dith(x,y,w,h,ca,cb){R(x,y,w,h,ca);for(let j=0;j<h;j+=2)for(let i=((j>>1)%2)*2;i<w;i+=4)R(x+i,y+j,2,2,cb);}
+function drawFloorBG(f){
+  const L=line(f);
+  // parede do fundo com dither vertical (2 tons)
+  dith(BX0,L-BH,BX1-BX0,BH-4,'#2f7f2f','#2a742a');
+  // piso quadriculado com realce
+  for(let x=BX0;x<BX1;x+=16){const even=((x/16)|0)%2===0;
+    R(x,L-6,8,6,even?'#3a7f2a':'#2f6f22');R(x,L-6,8,2,even?'#4a9a3a':'#3a7f2a');}
+  R(BX0-4,L,WORLD_W-BX0*2+8,4,'#d9c34a');
+  R(BX0-4,L-BH,4,BH,'#557');R(BX1,L-BH,4,BH,'#557');
+  // colunas com luz/sombra
+  for(const px of [170,320,470,870,1020,1170,1570,1720])
+    if(px>BX0&&px<BX1){R(px-4,L-BH,8,BH-4,'#ddd');R(px-4,L-BH,2,BH-4,'#fff');R(px+2,L-BH,2,BH-4,'#99a');}
+  // prateleiras com produtos sombreados (3 tons)
+  for(const sx of SLOTS){
+    if(((sx+f)*7)%3===0)continue;
+    R(sx-24,L-22,48,6,'#46d');R(sx-24,L-22,48,2,'#68f');
+    for(let i=0;i<5;i++){const col=[['#c22','#881122'],['#da0','#b08010'],['#3a3','#1c5c1c'],['#46d','#112288'],['#fff','#b8b8c8']][((sx/80+i+f)|0)%5];
+      R(sx-20+i*9,L-30,6,8,col[0]);R(sx-20+i*9+4,L-30,2,8,col[1]);}
+  }
+  // luz de teto com glow
+  for(let x=BX0+60;x<BX1;x+=160){
+    R(x-10,L-BH+2,20,4,'#ffe9a0');R(x-10,L-BH+2,20,1,'#fff');
+    ctx.fillStyle='rgba(255,233,160,.08)';ctx.fillRect(x-30,L-BH+6,60,BH-10);}
+  // pôsteres com moldura
+  for(let x=BX0+140;x<BX1;x+=320){const col=['#c22','#46d','#da0'][((x/320+f)|0)%3];
+    R(x-1,L-BH+9,20,24,'#ddd');R(x,L-BH+10,18,22,col);R(x,L-BH+10,18,2,'#fff');}
+}
+function draw(){
+  dith(0,0,W,HUD,'#6a5fd0','#6358c0');               // céu
+  R(0,HUD,W,H-HUD-MAPH,'#3f8f2f');               // fundo verde
+  ctx.save();ctx.translate(-Math.round(camX),0);
+  for(let f=0;f<IN;f++){drawFloorBG(f);
+    R(ELEV_X-26,line(f)-2,52,3,'rgba(217,195,74,.6)');           // marca do elevador
+  }
+  const RL=line(ROOF);
+  dith(BX0-4,RL-6,BX1-BX0+8,6,'#8a8a8a','#7a7a7a');
+  for(let i=0;BX0+i*25<BX1;i++)R(BX0+i*25,RL-8,12,4,['#c22','#d9c34a','#3a3','#46d'][i%4]);
+  // escadas rolantes (degraus): 1 por andar, zigzag
+  for(let f=0;f<IN;f++){const rx=rampXForFloor(f),s=rx<ELEV_X?1:-1;
+    for(let i=0;i<8;i++){
+      R(rx+s*(14-i*3.5)-6,line(f)-i*9.5,12,2,'#ee8');R(rx+s*(14-i*3.5)-6,line(f)-i*9.5+2,12,2,'#cc4');}}
+  // elevador: trilhos + cabine
+  R(ELEV_X-28,HUD,3,line(IN-1)-HUD+6,'#666');R(ELEV_X+26,HUD,3,line(IN-1)-HUD+6,'#666');
+  R(ELEV_X-26,elev.y-6,52,8,'#46d');R(ELEV_X-26,elev.y-6,52,2,'#8af');R(ELEV_X-26,elev.y+2,52,2,'#112288');
+  for(const o of obstacles)drawObstacle(o);
+  for(const b of bonuses){if(b.life<2&&Math.floor(b.life*8)%2)continue;
+    const L=line(b.floor);
+    if(b.type==='bag'){R(b.x-8,L-16,16,16,'#da0');R(b.x-4,L-20,8,5,'#862');}
+    else{ctx.fillStyle='#3cf';ctx.beginPath();ctx.moveTo(b.x,L-20);ctx.lineTo(b.x+8,L-12);ctx.lineTo(b.x,L-4);ctx.lineTo(b.x-8,L-12);ctx.fill();}}
+  if(thiefVisible)drawChar(thief.x,thief.py,false,true,thief.moving);
+  drawChar(player.x,player.py,player.crouch,false,player.moving);
+  if(heliActive){const hx=heliX,hy=RL-30+Math.sin(performance.now()/300)*3;
+    R(hx-16,hy,32,12,'#222');R(hx-26,hy+4,12,4,'#222');
+    ctx.strokeStyle='#000';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(hx-18,hy-4);ctx.lineTo(hx+18,hy-4);ctx.stroke();}
+  for(const p of particles)R(p.x,p.y,3,3,p.col);
+  ctx.restore();
+  if(flashT>0){ctx.fillStyle='rgba(255,255,255,.35)';ctx.fillRect(0,0,W,H);}
+  // HUD
+  ctx.font='bold 40px Courier New';ctx.textAlign='center';ctx.fillStyle='#000';ctx.fillText(score,W/2+3,46);
+  ctx.fillStyle='#fff';ctx.fillText(score,W/2,43);
+  ctx.textAlign='left';ctx.font='26px Courier New';ctx.fillStyle='#000';
+  ctx.fillText('▲'.repeat(Math.max(0,lives)),14,40);
+  R(W-214,14,204,20,'#000');R(W-212,16,200,16,'#333');
+  R(W-212,16,200*Math.max(0,timeLeft/timeMax),16,timeLeft/timeMax>0.3?'#0c0':'#c00');
+  // minimapa (escala horizontal do mundo: mx = x*W/WORLD_W)
+  R(0,H-MAPH,W,MAPH,'#111');
+  for(let f=0;f<=IN;f++){const y=H-MAPH+(IN-f)*8;
+    R(0,y,W,7,f===IN?'#8a8a8a':'#2f7f2f');
+    ctx.fillStyle=f===IN?'#777':'#1f5f1f';for(let x=4;x<W;x+=16)ctx.fillRect(x,y+1,7,5);}
+  // janela da câmera (antes dos marcadores, para eles ficarem por cima)
+  ctx.fillStyle='rgba(255,255,255,.25)';
+  ctx.fillRect(Math.round(camX*W/WORLD_W),H-MAPH,Math.round(W*W/WORLD_W),MAPH);
+  ctx.fillStyle='#ee4';ctx.fillRect(ELEV_X*W/WORLD_W-1,H-MAPH+2,3,MAPH-4);
+  ctx.fillStyle='#48f';ctx.fillRect(player.x*W/WORLD_W-3,H-MAPH+(IN-player.floor)*8+1,6,5);
+  if(thiefVisible){ctx.fillStyle='#f22';ctx.fillRect(thief.x*W/WORLD_W-3,H-MAPH+(IN-thief.floor)*8+1,6,5);}
+  if(heliActive&&Math.floor(performance.now()/200)%2){ctx.fillStyle='#000';ctx.fillRect(heliX*W/WORLD_W-5,H-MAPH+2,10,4);}
+}
+
+/* ============ LOOP ============ */
+const clock=performance.now.bind(performance);let prev=clock();
+function loop(){
+  requestAnimationFrame(loop);
+  const now=performance.now();let dt=Math.min((now-prev)/1000,0.05);prev=now;
+  if(msgTimer>0){msgTimer-=dt;if(msgTimer<=0)document.getElementById('msg').textContent='';}
+  if(flashT>0)flashT-=dt;
+  updateElev(dt);
+  if(state==='playing'&&!paused){
+    if(player.moving||thief.moving)animT+=dt;
+    updatePlayer(dt);updateThief(dt);updateObstacles(dt);updateBonuses(dt);updateParticles(dt);
+    const camTarget=clamp(player.x-W/2,0,WORLD_W-W);
+    camX+=(camTarget-camX)*Math.min(1,dt*6);
+    checkCollisions();
+    timeLeft-=dt;if(timeLeft<=0)loseLife('TEMPO ESGOTADO');
+    if(AC){sirenGain.gain.value=(player.floor===thief.floor&&Math.abs(player.x-thief.x)<200)?0.03:0;
+      if(sirenGain.gain.value>0)sirenOsc.frequency.value=420+260*Math.sin(now/110);}
+  }
+  draw();
+}
+window.KK={get state(){return state},get score(){return score},get lives(){return lives},
+  get level(){return level},get playerX(){return player.x},get thiefX(){return thief.x},
+  get camX(){return camX},get timeLeft(){return timeLeft},
+  get playerFloor(){return player.floor},get thiefFloor(){return thief.floor},
+  get heliX(){return heliX},get rampXs(){return [0,1,2,3].map(f=>rampXForFloor(f))}};
+loop();
+</script>
+</body>
+</html>
