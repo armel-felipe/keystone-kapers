@@ -30,12 +30,27 @@ test('T07: captura por faixa de fase', async ({ page }) => {
   expect(r[8]).toBe(2300); expect(r[9]).toBe(4600); expect(r[16]).toBe(4600); expect(r[17]).toBe(6900);
 });
 
-test('T06: item com 47s satura no teto de 50s', async ({ page }) => {
+test('T06: item com 47s satura no teto de 50s e comunica o ganho real', async ({ page }) => {
   await openGame(page);
   const r = await page.evaluate(() => { window.KK.test.reset(); window.KK.test.setTime(47);
     const before=window.KK.test.state().timeLeft; window.KK.test.grantItemProbe('bag');
     return {before, after:window.KK.test.state().timeLeft}; });
   expect(r.after).toBe(50);
+  // caminho real de coleta com saturação: mensagem comunica +3 s efetivos, não 9 s prometidos (SPEC §4)
+  const m = await page.evaluate(() => {
+    const T=window.KK.test;
+    T.reset(); T.seed(23); T.freeze(true); T.setTime(47); T.setLives(4);
+    T.clearObstaclesProbe(); T.placePlayer(300,0);
+    T.spawnItemProbe('bag',0,300);
+    T.step(0.016);
+    const msg=document.getElementById('msg').textContent;
+    const t=T.state().timeLeft;
+    T.freeze(false);
+    return {msg, t};
+  });
+  expect(Math.round(m.t)).toBe(50);      // teto respeitado
+  expect(m.msg).toContain('+3 s');       // ganho REAL comunicado, não 9 s
+  expect(m.msg).toContain('+50');
 });
 
 test('T08: vida extra a cada 10.000, máx 4', async ({ page }) => {
@@ -154,6 +169,62 @@ test('T09: morrer na fase 6 reinicia fase 6, preserva score', async ({page})=>{
     window.KK.test.setTime(0.001); window.KK.test.step(0.02);
     return window.KK.test.state();});
   expect(r.level).toBe(6); expect(r.score).toBe(1234); expect(Math.round(r.timeLeft)).toBe(50);
+});
+
+/* ============ Tarefa 1.4: Itens — orçamento por tentativa, geração segura, coleta única (SPEC §4/§4.1) ============ */
+
+test('T05: saco e joia a 20s → +18s e +100 pontos, apenas passagem natural do tempo', async ({page})=>{
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(21); T.freeze(true); T.setTime(20); T.setLives(4);
+    T.clearObstaclesProbe(); T.placePlayer(300,0);
+    T.spawnItemProbe('bag',0,300); T.spawnItemProbe('jewel',0,306);
+    T.step(0.016); // mesmo tick: ambos coletados (saco + joia = +9s/+9s, +50/+50 pts)
+    const s=T.state();
+    const msg=document.getElementById('msg').textContent;
+    T.freeze(false);
+    return {t:s.timeLeft, score:s.score, simul:s.bonuses.length, msg};
+  });
+  expect(Math.round(r.t)).toBe(38);   // 20 + 18, descontada só a passagem natural (0.016 s do tick)
+  expect(r.score).toBe(100);          // 50 (saco) + 50 (joia) — valores uniformes (SPEC §4)
+  expect(r.simul).toBe(0);            // coleta única: itens somem no primeiro contato válido
+  expect(r.msg).toContain('+9 s');    // sem saturação, comunica o ganho cheio
+  expect(r.msg).toContain('+50');
+});
+
+test('itens: máx 4 gerados por tentativa, máx 2 simultâneos, não repõe por coleta', async ({page})=>{
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    // CONFIG antes do reset: resetItemBudget lê ITEM_INTERVAL durante startLevel
+    T.setConfigProbe('ITEM_INTERVAL',[0.05,0.05]); // geração rápida: tentativa de spawn a cada tick
+    T.setConfigProbe('TIME_MAX',100000);
+    T.reset(); T.seed(31); T.freeze(true);
+    T.setTime(100000); // tentativa não expira durante o teste
+    T.clearObstaclesProbe(); T.placePlayer(300,0);
+    // 10 s de sim (100×0.1 s): 3 spawns imediatos + o 4º quando o 1º item expira (vida 8 s)
+    let maxSimul=0;
+    for(let i=0;i<100;i++){ T.step(0.1); maxSimul=Math.max(maxSimul,T.state().itemSimulCount); }
+    const s1=T.state();
+    // coleta real: item injetado no piso 0 (o ladrão nunca o visita → sem captura no meio do teste)
+    // policial já está em (300,0) → contato válido → +50 pts; orçamento NÃO reposto
+    T.spawnItemProbe('bag',0,300); T.step(0.016);
+    const s2=T.state();
+    for(let i=0;i<20;i++) T.step(0.1); // geração rápida contínua: nada novo além do orçamento
+    const s3=T.state();
+    T.setConfigProbe('ITEM_INTERVAL',[5,8]); T.setConfigProbe('TIME_MAX',50);
+    T.freeze(false);
+    return {spawned:s1.itemSpawnedThisAttempt, maxSimul,
+            scoreAfterCollect:s2.score, spawnedAfterCollect:s2.itemSpawnedThisAttempt,
+            spawnedEnd:s3.itemSpawnedThisAttempt, budgetLeft:s3.itemBudgetLeft};
+  });
+  expect(r.spawned).toBe(4);                  // máx 4 gerados por tentativa (SPEC §4.1)
+  expect(r.maxSimul).toBe(2);                  // máx 2 simultâneos (atingido e nunca excedido)
+  expect(r.scoreAfterCollect).toBe(50);       // coleta soma +50 (valor uniforme)
+  expect(r.spawnedAfterCollect).toBe(4);      // coleta NÃO repõe o orçamento
+  expect(r.spawnedEnd).toBe(4);               // geração rápida contínua não ultrapassa o orçamento
+  expect(r.budgetLeft).toBe(0);
 });
 
 test('T22: captura e perda de vida no mesmo frame → um único desfecho', async ({page})=>{

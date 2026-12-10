@@ -24,7 +24,7 @@
   <p>Prédio 2D com <b>4 andares + cobertura</b>. Mundo com <b>scroll horizontal</b>: a câmera segue o policial e o <b>minimapa</b> mostra a extensão toda do mapa.</p>
   <p><b>Escadas rolantes em zigzag</b>: 1 por andar, alternando de lado a cada fase (↑/↓ nelas). <b>1 elevador central</b>: entre parado, ↑/↓ move andar a andar, ←/→ sai na parada.</p>
   <p><b>Carrinho</b> avança pelo chão e <b>quica fora do elevador</b>; <b>bola de praia</b> quica; <b>rádio</b> parado; <b>biplano</b> voa na altura da cabeça = <b>AGACHE (↓)</b>. Carrinho/bola/rádio = <b>SALTE (espaço)</b>.</p>
-  <p><b>💰 saco +5s</b> e <b>💎 joia +3s</b> recuperam tempo. O ladrão foge só por escadas até a <b>cobertura</b> (helicóptero). Captura rende pontos conforme o tempo restante e a faixa de fase.</p>
+  <p><b>💰 saco e 💎 joia: +50 pontos / +9 s</b> recuperam tempo (teto de 50 s; orçamento de 4 itens por tentativa). O ladrão foge só por escadas até a <b>cobertura</b> (helicóptero). Captura rende pontos conforme o tempo restante e a faixa de fase.</p>
   <p><b>R = reiniciar · Esc = encerrar · P = pausa</b></p>
   <p class="blink">&gt;&gt; PRESSIONE ENTER PARA COMEÇAR &lt;&lt;</p>
 </div>
@@ -48,6 +48,7 @@ function srand(seed){ _rngState = (seed>>>0) || 1; }
 function rnd(){ _rngState|=0; _rngState=_rngState+0x6D2B79F5|0;
   let t=Math.imul(_rngState^_rngState>>>15,1|_rngState);
   t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }
+function rndRange(a,b){ return a+rnd()*(b-a); }
 const W=640,H=480,HUD=60,MAPH=40,BH=76,IN=4,ROOF=4;
 const WORLD_W=1920;
 const BX0=40,BX1=WORLD_W-40;
@@ -77,7 +78,7 @@ function R(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),M
 /* ============ ESTADO ============ */
 let state='title',level=1,score=0,lives=CONFIG.LIVES_MAX,timeLeft=CONFIG.TIME_MAX,timeMax=CONFIG.TIME_MAX,paused=false;
 let camX=0;
-let obstacles=[],bonuses=[],heliActive=false,heliT=0,bonusTimer=2,msgTimer=0;
+let obstacles=[],bonuses=[],heliActive=false,heliT=0,msgTimer=0;
 let heliX=80;
 const keys={};
 const player={x:320,floor:0,py:line(0),vy:0,grounded:true,crouch:false,moving:false,mode:'walk',rampX:0,rampFrom:0,rampTo:0,rampT:0,ride:null};
@@ -271,20 +272,51 @@ function updatePlayer(dt){
   prevUp=!!keys['ArrowUp'];prevDown=!!keys['ArrowDown'];
 }
 
-/* ============ ITENS DE TEMPO ============ */
-function updateBonuses(dt){
-  bonusTimer-=dt;
-  if(bonusTimer<=0){bonusTimer=2.5+rnd()*3;
-    if(bonuses.length<6){const f=Math.floor(rnd()*IN);
-      bonuses.push({type:rnd()<0.5?'bag':'jewel',floor:f,x:SLOTS[Math.floor(rnd()*SLOTS.length)],life:8});}}
-  for(let i=bonuses.length-1;i>=0;i--){const b=bonuses[i];b.life-=dt;
-    if(b.life<=0){bonuses.splice(i,1);continue;}
-    if(b.floor===player.floor&&Math.abs(b.x-player.x)<14&&Math.abs(player.py-line(b.floor))<20){
-      if(b.type==='bag'){timeLeft=Math.min(timeMax,timeLeft+5);score+=25;showMsg('SACO! +5s',1);beep(900,0.1,'sine');}
-      else{timeLeft=Math.min(timeMax,timeLeft+3);score+=50;showMsg('JOIA! +3s',1);beep(1300,0.1,'sine');}
-      spawnParticles(b.x,line(b.floor)-12,8,b.type==='bag'?'#f0c020':'#38d8d8');
-      bonuses.splice(i,1);}
+/* ============ ITENS DE TEMPO (Tarefa 1.4 — SPEC §4/§4.1) ============ */
+/* Economia por tentativa: máx CONFIG.ITEM_BUDGET gerados, máx CONFIG.ITEM_MAX_SIMUL simultâneos,
+   intervalo CONFIG.ITEM_INTERVAL, vida visível CONFIG.ITEM_LIFE. NÃO repõe por coleta.
+   Saco e joia valem o mesmo: +CONFIG.ITEM_SCORE pts / +CONFIG.ITEM_TIME s (teto CONFIG.TIME_MAX). */
+let itemBudget=0,itemSpawnedThisAttempt=0,itemTimer=0;
+function resetItemBudget(){ itemBudget=CONFIG.ITEM_BUDGET; itemSpawnedThisAttempt=0;
+  itemTimer=rndRange(CONFIG.ITEM_INTERVAL[0],CONFIG.ITEM_INTERVAL[1]); }
+/* Geração segura: piso interno (0..IN-1), espaço livre afastado de cabine/escadas/obstáculos/
+   outros itens/posição imediata do policial. Topologia formal de escadas chega na Tarefa 2.1. */
+function itemSpotFree(f,x){
+  if(f<0||f>=IN)return false;                                    // só piso interno
+  if(Math.abs(x-ELEV_X)<60)return false;                           // cabine do elevador
+  for(const r of RAMPS)if(Math.abs(x-r)<50)return false;              // escadas (topologia atual)
+  for(const o of obstacles)if(o.floor===f&&Math.abs(o.x-x)<48)return false; // obstáculos
+  for(const b of bonuses)if(b.floor===f&&Math.abs(b.x-x)<48)return false;   // outros itens
+  if(Math.abs(x-player.x)<64)return false;                           // posição imediata do policial
+  return true;
+}
+function spawnBonus(){
+  for(let i=0;i<SLOTS.length;i++){
+    const f=Math.floor(rnd()*IN),x=SLOTS[Math.floor(rnd()*SLOTS.length)];
+    if(itemSpotFree(f,x)){ bonuses.push({type:rnd()<0.5?'bag':'jewel',floor:f,x,life:CONFIG.ITEM_LIFE}); return true; }
   }
+  return false;
+}
+/* Contato válido único: item some no primeiro contato (sem coleta em loop com personagem parado). */
+function canCollect(b){
+  return b.floor===player.floor&&Math.abs(b.x-player.x)<14&&Math.abs(player.py-line(b.floor))<20;
+}
+/* Comunica o ganho REAL de tempo (não promete 9 s quando o teto trunca — SPEC §4). Chamar ANTES de applyTimeDelta. */
+function collectMsg(b){
+  const gain=Math.max(0,Math.min(CONFIG.ITEM_TIME,CONFIG.TIME_MAX-timeLeft));
+  return `${b.type==='bag'?'SACO':'JOIA'}! +${Math.round(gain)} s / +${CONFIG.ITEM_SCORE}`;
+}
+function updateBonuses(dt){
+  itemTimer-=dt;
+  if(itemTimer<=0){ itemTimer=rndRange(CONFIG.ITEM_INTERVAL[0],CONFIG.ITEM_INTERVAL[1]);
+    if(itemBudget>0&&bonuses.length<CONFIG.ITEM_MAX_SIMUL){ if(spawnBonus()){itemBudget--;itemSpawnedThisAttempt++;} } }
+  for(let i=bonuses.length-1;i>=0;i--){ const b=bonuses[i]; b.life-=dt;
+    if(b.life<=0){ bonuses.splice(i,1); continue; }
+    if(canCollect(b)){ const msg=collectMsg(b); // ganho efetivo antes do delta
+      addScore(CONFIG.ITEM_SCORE); applyTimeDelta(CONFIG.ITEM_TIME);
+      showMsg(msg,0.8); beep(b.type==='bag'?900:1300,0.1,'sine');
+      spawnParticles(b.x,line(b.floor)-12,8,b.type==='bag'?'#f0c020':'#38d8d8');
+      bonuses.splice(i,1); } }
 }
 
 /* ============ COLISÕES (Tarefa 1.2 — matriz SPEC §3.2) ============ */
@@ -356,6 +388,7 @@ function resolveAttempt(kind){
 }
 function startLevel(){
   clearObstacles();
+  resetItemBudget(); // orçamento de itens por tentativa (SPEC §4.1): máx 4 gerados, não repõe por coleta
   invulnT=0;contactIds.clear();blinkT=0; // estado transitório de colisão (SPEC §3.2/§12)
   player.x=ELEV_X;player.floor=0;player.py=line(0);player.vy=0;player.grounded=true;player.mode='walk';
   camX=clamp(player.x-W/2,0,WORLD_W-W);
@@ -697,12 +730,14 @@ window.KK.test = {
   placePlayer(x,floor){ player.x=x; player.floor=floor; player.py=line(floor); player.vy=0; player.grounded=true; player.mode='walk'; },
   placeThief(x,floor){ thief.x=x; thief.floor=floor; thief.py=line(floor); thief.mode='walk'; thiefVisible=true; },
   spawnObstacleProbe(type,floor,x){ obstacles.push({id:++obstacleSeq,type,floor,x,dir:1,t:0,spin:0}); },
+  spawnItemProbe(type,floor,x){ bonuses.push({type,floor,x,life:CONFIG.ITEM_LIFE}); }, // injeção direta p/ testes (fora do orçamento)
   clearObstaclesProbe(){ obstacles=[]; },
   setConfigProbe(k,v){ CONFIG[k]=v; },
   state(){ return snapshot(); }
 };
 /* Snapshot defensivo: campos de fases futuras (elev.phase, heliState, stairs) ainda não existem — ler com guarda. */
 function snapshot(){ return { state, level, score, lives, timeLeft, paused, invulnT, contacts:[...contactIds],
+  itemBudgetLeft:itemBudget, itemSpawnedThisAttempt:itemSpawnedThisAttempt, itemSimulCount:bonuses.length,
   player:{x:player.x,floor:player.floor,vy:player.vy,grounded:player.grounded,crouch:player.crouch,mode:player.mode},
   thief:{x:thief.x,floor:thief.floor,mode:thief.mode,dir:thief.dir},
   elev:{y:elev.y,stop:elev.stop,dir:elev.dir,phase:(typeof elev.phase!=='undefined'?elev.phase:null)},
