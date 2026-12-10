@@ -37,6 +37,7 @@ const CONFIG={
   LIVES_MAX:4, LIFE_EVERY:10000, INVULN:0.75, PLANE_FATAL:true,
   OFF_SPEED:180, JUMP_V:470, G:2000,
   THIEF_SPEED0:102, THIEF_SPEED_MAX:170,
+  ROOF_RETURNABLE:false, // SPEC §5 (T2.2): telhado é compromisso — ↓ não desce do telhado. true = alternativa reversível (mesma regra no grafo).
   ELEV_SPEED:100, ELEV_OPEN:0.15, ELEV_HOLD:0.65, ELEV_CLOSE:0.15,
   AI_FRONT_PERCEPT:200, AI_REAR_PERCEPT:100, AI_EVAL:[0.15,0.30], AI_FLIP_CD:0.45,
   ITEM_BUDGET:4, ITEM_MAX_SIMUL:2, ITEM_INTERVAL:[5,8], ITEM_LIFE:8,
@@ -214,6 +215,8 @@ function updateThief(dt){
       else thief.dir=Math.sign(myRamp-thief.x)||1;                          // vai à escada do andar
     }
     thief.x+=thief.dir*speed*dt;
+    // Regra do telhado (SPEC §5, T2.2): o ladrão SÓ sobe (nunca desce), então a regra de
+    // "não voltar após subir" vale automaticamente para ele — nenhuma ação extra é necessária.
     if(thief.floor<ROOF&&Math.abs(thief.x-myRamp)<14){ // sobe a escada rolante do andar
       thief.mode='ramp';thief.rampX=myRamp;thief.rampFrom=thief.floor;thief.rampTo=thief.floor+1;thief.rampT=0;
       thief.x=myRamp+(myRamp<ELEV_X?14:-14);beep(300,0.05,'sine',0.03);
@@ -268,8 +271,15 @@ function updatePlayer(dt){
         const uc=upConn(player.floor); // conexão floor→floor+1 (coluna X_floor)
         if(uc&&Math.abs(player.x-uc.lowerX)<20){player.mode='ramp';player.rampX=uc.lowerX;player.rampFrom=player.floor;player.rampTo=player.floor+1;player.rampT=0;player.grounded=false;}
       }else if(down&&player.floor>0){
+        // Regra do telhado (SPEC §5, T2.2): com CONFIG.ROOF_RETURNABLE=false o telhado é
+        // compromisso — o policial NÃO desce do telhado via ↓ (downConn(ROOF) é a conexão 3→4;
+        // bloquear aqui torna a alternativa reversível uma simples troca de config). O ladrão
+        // nunca desce (só sobe via upConn), então a regra vale automaticamente para ele.
+        const roofLock=player.floor===ROOF&&!CONFIG.ROOF_RETURNABLE;
+        if(!roofLock){
         const dc=downConn(player.floor); // conexão (floor-1)→floor (coluna X_{floor-1})
         if(dc&&Math.abs(player.x-dc.lowerX)<20){player.mode='ramp';player.rampX=dc.lowerX;player.rampFrom=player.floor;player.rampTo=player.floor-1;player.rampT=0;player.grounded=false;}
+        }
       }
     }
     if(player.grounded&&!left&&!right&&Math.abs(player.x-ELEV_X)<24){

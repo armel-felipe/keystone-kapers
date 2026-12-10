@@ -302,3 +302,188 @@ test('T10: fases ímpar/par espelham escadas; subir/descer cada conexão', async
   expect(trav.floor).toBe(2);                    // desceu do andar 3 para o 2 (conexão 2→3)
   expect(trav.mode).toBe('walk');
 });
+
+/* ============ Tarefa 2.2: movimento vertical correto — regra do telhado + validação (SPEC §5) ============ */
+
+test('T2.2a: telhado é compromisso — ↓ não desce do telhado (ROOF_RETURNABLE=false)', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.clearObstaclesProbe(); T.setLevel(1);
+    const c=T.state().stairs.find(s=>s.to===4);   // conexão 3→4 (telhado)
+    T.placePlayer(c.lowerX,4);                      // policial no telhado, sobre a coluna da conexão
+    T.setKey('ArrowDown',true);
+    const floors=new Set(); let minX=Infinity,maxX=-Infinity;
+    for(let i=0;i<60;i++){T.step(0.016);const s=T.state();
+      floors.add(s.player.floor);minX=Math.min(minX,s.player.x);maxX=Math.max(maxX,s.player.x);}
+    T.setKey('ArrowDown',false); T.freeze(false);
+    return {floors:[...floors],minX,maxX};
+  });
+  expect(r.floors).toEqual([4]);        // índice nunca sai do telhado (sem descida inválida)
+  expect(r.minX).toBe(r.maxX);          // sem teleporte lateral: x imóvel com ↓ no telhado
+  expect(errors).toEqual([]);
+});
+
+test('T2.2b: ROOF_RETURNABLE=true torna o telhado reversível (alternativa via config)', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.clearObstaclesProbe(); T.setLevel(1);
+    const c=T.state().stairs.find(s=>s.to===4);
+    T.setConfigProbe('ROOF_RETURNABLE',true);        // alternativa reversível: troca de config
+    T.placePlayer(c.lowerX,4);
+    T.setKey('ArrowDown',true);
+    for(let i=0;i<45;i++)T.step(0.016);              // >0.5 s: trajeto completo da escada
+    const s=T.state();
+    T.setKey('ArrowDown',false); T.setConfigProbe('ROOF_RETURNABLE',false); T.freeze(false);
+    return {floor:s.player.floor,mode:s.player.mode};
+  });
+  expect(r.floor).toBe(3);          // com a flag ligada, ↓ desce do telhado pela conexão 3→4
+  expect(r.mode).toBe('walk');
+  expect(errors).toEqual([]);
+});
+
+test('T2.2c: nenhuma ação no telhado cria teleporte lateral ou índice inválido', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.clearObstaclesProbe(); T.setLevel(1);
+    const c=T.state().stairs.find(s=>s.to===4);
+    T.placePlayer(c.lowerX,4);
+    const combos=[['ArrowUp'],['ArrowDown'],['ArrowLeft'],['ArrowRight'],[' '],
+                  ['ArrowDown',' '],['ArrowLeft','ArrowRight'],
+                  ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ']];
+    let badFloor=false,badX=false,maxDx=0;
+    let prevX=T.state().player.x;
+    for(const combo of combos){
+      for(const k of combo)T.setKey(k,true);
+      for(let i=0;i<30;i++){T.step(0.016);const s=T.state();
+        if(s.player.floor!==4)badFloor=true;
+        if(!Number.isFinite(s.player.x)||s.player.x<40||s.player.x>1880)badX=true;
+        maxDx=Math.max(maxDx,Math.abs(s.player.x-prevX));prevX=s.player.x;}
+      for(const k of combo)T.setKey(k,false);
+    }
+    T.freeze(false);
+    return {badFloor,badX,maxDx};
+  });
+  expect(r.badFloor).toBe(false);   // índice sempre 4 no telhado
+  expect(r.badX).toBe(false);       // x sempre finito e dentro dos limites do mapa
+  expect(r.maxDx).toBeLessThanOrEqual(4); // sem teleporte lateral: só caminhada contínua (180u/s×0.016≈2.9)
+  expect(errors).toEqual([]);
+});
+
+test('T2.2d: descer do 3º ao 2º andar conduz à extremidade real da conexão', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    const out={};
+    for(const lv of [1,2]){
+      T.reset(); T.seed(17); T.freeze(true); T.setTime(50); T.setLives(4);
+      T.clearObstaclesProbe(); T.setLevel(lv);
+      const st=T.state().stairs;
+      const c=st.find(s=>s.to===3);            // downConn(3): conexão 2→3 (descida do 3º andar)
+      T.placePlayer(c.lowerX,3);
+      T.setKey('ArrowDown',true);
+      for(let i=0;i<45;i++)T.step(0.016);
+      const s=T.state();
+      T.setKey('ArrowDown',false);
+      out[lv]={floor:s.player.floor,mode:s.player.mode,x:s.player.x,col:c.lowerX};
+    }
+    T.freeze(false);
+    return out;
+  });
+  expect(r[1].floor).toBe(2);                                     // desceu do 3º ao 2º (conexão 2→3)
+  expect(r[1].mode).toBe('walk');
+  expect(Math.abs(r[1].x-r[1].col)).toBeLessThanOrEqual(14);        // aterrissou na extremidade da escada
+  expect(r[2].floor).toBe(2);
+  expect(r[2].mode).toBe('walk');
+  expect(Math.abs(r[2].x-r[2].col)).toBeLessThanOrEqual(14);
+  expect(errors).toEqual([]);
+});
+
+test('T2.2e: subir/descer cada conexão interna não cria teleporte lateral nem índice inválido', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    const out=[];
+    for(const lv of [1,2]){
+      T.reset(); T.seed(17); T.freeze(true); T.setTime(50); T.setLives(4);
+      T.clearObstaclesProbe(); T.setLevel(lv);
+      const st=T.state().stairs;
+      for(const s of st){
+        if(s.to===4)continue; // descida do telhado é bloqueada por design (T2.2a); reversível via config (T2.2b)
+        let maxDx=0,badFloor=false;
+        let prevX=s.lowerX;
+        // subir: do piso s.from (na coluna) → s.to
+        T.placePlayer(s.lowerX,s.from);
+        T.setKey('ArrowUp',true);
+        for(let i=0;i<45;i++){T.step(0.016);const s2=T.state();
+          maxDx=Math.max(maxDx,Math.abs(s2.player.x-prevX));prevX=s2.player.x;
+          if(s2.player.floor!==s.from&&s2.player.floor!==s.to)badFloor=true;}
+        T.setKey('ArrowUp',false);
+        const upFloor=T.state().player.floor;
+        // descer: do piso s.to (na coluna) → s.from
+        T.placePlayer(s.lowerX,s.to);
+        T.setKey('ArrowDown',true);
+        for(let i=0;i<45;i++){T.step(0.016);const s2=T.state();
+          maxDx=Math.max(maxDx,Math.abs(s2.player.x-prevX));prevX=s2.player.x;
+          if(s2.player.floor!==s.from&&s2.player.floor!==s.to)badFloor=true;}
+        T.setKey('ArrowDown',false);
+        const downFloor=T.state().player.floor;
+        out.push({lv,conn:`${s.from}->${s.to}`,upFloor,downFloor,badFloor,maxDx});
+      }
+    }
+    T.freeze(false);
+    return out;
+  });
+  expect(r.length).toBe(6); // 3 conexões internas × 2 paridades
+  for(const e of r){
+    expect(e.badFloor).toBe(false);                 // índice sempre válido (entre from e to)
+    expect(e.maxDx).toBeLessThanOrEqual(34);        // sem teleporte: no máximo o snap intencional de embarque
+    expect(e.upFloor).toBe(Number(e.conn.split('->')[1]));  // subir levou ao piso de destino
+    expect(e.downFloor).toBe(Number(e.conn.split('->')[0]));// descer levou ao piso de origem
+  }
+  expect(errors).toEqual([]);
+});
+
+test('T2.2f: ladrão ainda alcança o telhado — a regra do telhado não afeta a subida do ladrão', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.clearObstaclesProbe(); T.setLevel(1);
+    const c4=T.state().stairs.find(s=>s.to===4);   // conexão 3→4 (coluna 1840 no nível 1)
+    T.placeThief(c4.lowerX,3);                      // ladrão no 3º andar, sobre a coluna da última escada
+    T.placePlayer(80,0);                             // policial longe (piso 0) — sem captura
+    let reachedRoof=false;
+    for(let i=0;i<60;i++){T.step(0.016);if(T.state().thief.floor===4)reachedRoof=true;}
+    const s=T.state();
+    T.freeze(false);
+    return {reachedRoof,finalThiefFloor:s.thief.floor,heli:s.heli.active};
+  });
+  expect(r.reachedRoof).toBe(true);   // ladrão sobe 3→4 e alcança o telhado (só sobe, nunca desce)
+  expect(r.finalThiefFloor).toBe(4);
+  expect(r.heli).toBe(true);          // helicóptero ativa na cobertura (comportamento existente)
+  expect(errors).toEqual([]);
+});
