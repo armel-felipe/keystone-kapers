@@ -665,9 +665,8 @@ test('T2.3e: cabine do elevador em posição vertical contínua dentro do trilho
   const r=await page.evaluate(()=>{
     const T=window.KK.test;
     T.reset(); T.freeze(true);
-    // fase determinística: o loop rAF real deixa elev.y em fase arbitrária (e o policial,
-    // spawnado em ELEV_X, embarca no 1º step → modo 'manual' congela a cabine). Semear
-    // elev.y=line(0) e afastar o policial mantém o elevador em 'auto' (oscilação contínua).
+    // fase determinística: o loop rAF real deixaria elev.y em fase arbitrária. Semear
+    // elev.y=line(0) e afastar o policial mantém a cabine determinística (oscilação autônoma).
     T.setElevProbe(480-T.minimapProbe().MAPH);
     T.clearObstaclesProbe(); T.placePlayer(300,0);
     const m0=T.minimapProbe();
@@ -724,5 +723,114 @@ test('T2.3f: pixels do canvas confirmam faixas, diagonal, marcadores e cabine de
   expect(r.diag).toEqual([238,238,136]);     // #ee8 (mesma família das escadas do cenário)
   expect(r.cabinBorder).toEqual([51,204,255]);// #3cf
   expect(r.stripBg).toEqual([17,17,17]);     // #111 fundo do minimapa
+  expect(errors).toEqual([]);
+});
+
+/* ============ Tarefa 3.1: elevador autônomo (SPEC §6/§6.1) ============ */
+/* Percurso 0→1→2→3→2→1→0; inversão de direção SOMENTE nos extremos (piso 0 e 3);
+   o jogador não chama a cabine nem escolhe destino. Cabine nunca alcança a cobertura. */
+
+test('T11: ↑ com cabine ausente não embarca; ↓ em trânsito não desembarca', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  // A) ↑ na porta com cabine AUSENTE (piso 3; cabine começa no piso 0): não embarca e o
+  //    trajeto do elevador é IDÊNTICO com/sem o press → input do jogador não altera a cabine.
+  const a=await page.evaluate(()=>{
+    const T=window.KK.test;
+    const run=(press)=>{
+      T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+      T.clearObstaclesProbe(); T.placePlayer(960,3); T.placeThief(1700,0);
+      const traj=[];
+      for(let i=0;i<120;i++){ // 6 s: a cabine sobe 0→1→2→3 e para no andar do policial
+        if(i===2)T.setKey('ArrowUp',true);
+        if(i===5)T.setKey('ArrowUp',false);
+        T.step(0.05); traj.push(JSON.stringify(T.state().elev));
+      }
+      T.setKey('ArrowUp',false);
+      return traj;
+    };
+    const withPress=run(true), without=run(false);
+    const same=withPress.every((t,i)=>t===without[i]);
+    const s=T.state();
+    T.freeze(false);
+    return {same,mode:s.player.mode,floor:s.player.floor};
+  });
+  expect(a.mode).toBe('walk');   // ↑ com cabine ausente NÃO embarca (aceite SPEC §6)
+  expect(a.floor).toBe(3);
+  expect(a.same).toBe(true);     // pressionar ↑ não altera o elevador (aceite SPEC §6)
+  // B) ↓ EM TRÂNSITO não desembarca; ↓ com a cabine parada no andar desembarca (mecânica viva)
+  const b=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.clearObstaclesProbe(); T.placePlayer(960,0); T.placeThief(1700,0);
+    T.setKey('ArrowUp',false); T.setKey('ArrowDown',false); T.step(0.05); // sincroniza prevUp/prevDown
+    T.setKey('ArrowUp',true); T.step(0.05); // press ↑: cabine no piso 0, portas abertas → embarca
+    const boarded=T.state();
+    T.setKey('ArrowUp',false);
+    let g=0; while(T.state().elev.phase!=='MOVING'&&g++<500)T.step(0.05); // cabine parte
+    T.setKey('ArrowDown',true);
+    const transit={modes:new Set(),pf:new Set(),moved:false,y0:T.state().elev.y};
+    for(let i=0;i<10;i++){ T.step(0.05); const s=T.state();
+      transit.modes.add(s.player.mode);
+      transit.pf.add(s.elev.passengers.length?s.elev.passengers[0].floor:null);
+      if(Math.abs(s.elev.y-transit.y0)>1)transit.moved=true; }
+    T.setKey('ArrowDown',false);
+    // cabine para no piso 1 (portas abertas) → ↓ desembarca
+    g=0; while(T.state().elev.phase!=='OPEN'&&g++<500)T.step(0.05);
+    T.setKey('ArrowDown',true); T.step(0.05); T.setKey('ArrowDown',false); T.step(0.05);
+    const exited=T.state();
+    T.freeze(false);
+    return {boardedMode:boarded.player.mode, boardedPass:boarded.elev.passengers.length,
+            transitModes:[...transit.modes], transitPf:[...transit.pf], transitMoved:transit.moved,
+            exitMode:exited.player.mode, exitFloor:exited.player.floor, exitPass:exited.elev.passengers.length};
+  });
+  expect(b.boardedMode).toBe('ride');            // ↑ com cabine presente embarca (mecânica viva)
+  expect(b.boardedPass).toBe(1);                 // passageiro registrado
+  expect(b.transitModes).toEqual(['ride']);      // ↓ em trânsito NÃO desembarca
+  expect(b.transitPf).toEqual([0]);              // floor do passageiro só muda no piso atingido
+  expect(b.transitMoved).toBe(true);             // a cabine realmente estava em trânsito
+  expect(b.exitMode).toBe('walk');               // ↓ com cabine parada desembarca
+  expect(b.exitFloor).toBe(1);
+  expect(b.exitPass).toBe(0);                    // passageiro removido ao desembarcar
+  expect(errors).toEqual([]);
+});
+
+test('T12: ciclo completo para nos 4 pisos, nunca vai à cobertura', async ({page})=>{
+  await openGame(page);
+  const stops=await page.evaluate(async ()=>{ window.KK.test.reset(); const seen=new Set();
+    for(let i=0;i<2000;i++){ window.KK.test.step(0.05); seen.add(window.KK.test.state().elev.stop); }
+    return [...seen].sort(); });
+  expect(stops).toEqual([0,1,2,3]);
+});
+
+test('T21: pausa congela cabine/portas (elev.y/phase/stop/dir inalterados)', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  // coloca a cabine EM TRÂNSITO de forma determinística e pausa com o input real 'P'
+  await page.evaluate(()=>{ const T=window.KK.test;
+    T.reset(); T.seed(7); T.freeze(true); T.clearObstaclesProbe(); T.placePlayer(300,0); T.placeThief(1700,0);
+    let g=0; while(T.state().elev.phase!=='MOVING'&&g++<500)T.step(0.05); });
+  await page.keyboard.press('p');
+  const r=await page.evaluate(()=>{ const T=window.KK.test;
+    const e0=T.state().elev;
+    for(let i=0;i<200;i++)T.step(0.05); // 10 s de simulação com o jogo pausado
+    const e1=T.state().elev;
+    T.freeze(false);
+    return {e0,e1}; });
+  expect(r.e0.phase).toBe('MOVING');            // pré-condição: cabine em trânsito
+  expect(r.e1.y).toBe(r.e0.y);                  // pausa congela a cabine (T21)
+  expect(r.e1.phase).toBe(r.e0.phase);          // ...e as portas/fases
+  expect(r.e1.stop).toBe(r.e0.stop);
+  expect(r.e1.dir).toBe(r.e0.dir);
+  // despausar volta a mover a cabine (causalidade: o congelamento é da pausa)
+  await page.keyboard.press('p');
+  const r2=await page.evaluate(()=>{ const T=window.KK.test;
+    for(let i=0;i<40;i++)T.step(0.05);
+    return T.state().elev; });
+  expect(r2.y).not.toBe(r.e0.y);
   expect(errors).toEqual([]);
 });

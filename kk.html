@@ -22,7 +22,7 @@
 <div id="title">
   <h1>KEYSTONE KAPERS</h1>
   <p>Prédio 2D com <b>4 andares + cobertura</b>. Mundo com <b>scroll horizontal</b>: a câmera segue o policial e o <b>minimapa</b> mostra a extensão toda do mapa.</p>
-  <p><b>Escadas rolantes em zigzag</b>: 1 por andar, alternando de lado a cada fase (↑/↓ nelas). <b>1 elevador central</b>: entre parado, ↑/↓ move andar a andar, ←/→ sai na parada.</p>
+  <p><b>Escadas rolantes em zigzag</b>: 1 por andar, alternando de lado a cada fase (↑/↓ nelas). <b>1 elevador central autônomo</b>: circula sozinho entre os 4 andares (0→1→2→3→2→1→0); <b>↑ embarca</b> quando a cabine para no seu andar, <b>↓ sai</b> quando a cabine parar.</p>
   <p><b>Carrinho</b> avança pelo chão e <b>quica fora do elevador</b>; <b>bola de praia</b> quica; <b>rádio</b> parado; <b>biplano</b> voa na altura da cabeça = <b>AGACHE (↓)</b>. Carrinho/bola/rádio = <b>SALTE (espaço)</b>.</p>
   <p><b>💰 saco e 💎 joia: +50 pontos / +9 s</b> recuperam tempo (teto de 50 s; orçamento de 4 itens por tentativa). O ladrão foge só por escadas até a <b>cobertura</b> (helicóptero). Captura rende pontos conforme o tempo restante e a faixa de fase.</p>
   <p><b>R = reiniciar · Esc = encerrar · P = pausa</b></p>
@@ -78,6 +78,10 @@ function upConnections(f){return stairs.filter(s=>s.from===f);}
 function upConn(f){const a=upConnections(f);return a.length?a[0]:null;}
 function downConnections(f){return stairs.filter(s=>s.to===f);}
 function downConn(f){const a=downConnections(f);return a.length?a[0]:null;}
+/* API de consulta de grafo mantida de propósito (Tarefas 2.1/2.2): nada a consome ainda.
+   Decisão consciente (Tarefa 3.1): PERMANECE como superfície de API — a Fase 4 (IA do ladrão,
+   SPEC §7.2: "implementar o grafo com nós de entradas de escadas, elevador e heliporto") deve
+   consumi-lo para decisões de rota. O elevador autônomo NÃO usa conexões de escada (SPEC §6). */
 function connectionBetween(a,b){return stairs.find(s=>(s.from===a&&s.to===b)||(s.from===b&&s.to===a));}
 const line=f=>H-MAPH-f*BH;
 const SLOTS=[];
@@ -105,7 +109,11 @@ let heliX=80;
 const keys={};
 const player={x:320,floor:0,py:line(0),vy:0,grounded:true,crouch:false,moving:false,mode:'walk',rampX:0,rampFrom:0,rampTo:0,rampT:0,ride:null};
 const thief={x:60,floor:1,py:line(1),mode:'walk',moving:false,dir:1,decTimer:0,rampX:0,rampFrom:0,rampTo:0,rampT:0};
-const elev={y:line(0),stop:0,dir:1,mode:'auto',target:0,speed:120};
+/* Elevador autônomo (Tarefa 3.1 — SPEC §6): estado inicial por tentativa (startLevel): piso 0,
+   portas ABERTAS (phase 'OPEN'), direção subida (dir=+1). `passengers` guarda REFERÊNCIAS aos
+   personagens a bordo (policial aqui; ladrão na Fase 4). Sem mode/target/speed: a cabine não obedece
+   ao jogador — só à máquina de estados (updateElev), com velocidades em CONFIG. */
+const elev={y:line(0),stop:0,dir:1,phase:'OPEN',t:0,passengers:[]};
 let thiefVisible=true;
 let prevUp=false,prevDown=false;
 
@@ -236,18 +244,29 @@ function updateThief(dt){
   }
 }
 
-/* ============ ELEVADOR (1, no meio; auto troca direção nas pontas) ============ */
+/* ============ ELEVADOR AUTÔNOMO (Tarefa 3.1 — SPEC §6/§6.1) ============ */
+/* Máquina de estados: MOVING → OPENING → OPEN → CLOSING → MOVING. O jogador NÃO chama a cabine
+   nem escolhe destino (SPEC §6): a cabine circula sozinha no percurso 0→1→2→3→2→1→0, repetindo
+   sem saltar pisos. Convenção: dir=+1 sobe (y diminui), dir=-1 desce (y aumenta). Velocidade e
+   tempos de porta vêm de CONFIG (ELEV_SPEED/ELEV_OPEN/ELEV_HOLD/ELEV_CLOSE). A cabine só serve os
+   pisos internos 0..IN-1 — nunca alcança a cobertura (spec §6; o telhado segue acessível só pela
+   última escada, Tarefa 2.2). */
+function elevNextStop(){ return clamp(elev.stop+elev.dir,0,IN-1); }
 function updateElev(dt){
-  if(elev.mode==='auto'){
-    elev.y+=elev.dir*elev.speed*dt;
-    if(elev.y<=line(IN-1)){elev.y=line(IN-1);elev.dir=1;}
-    if(elev.y>=line(0)){elev.y=line(0);elev.dir=-1;}
-    elev.stop=Math.round((line(0)-elev.y)/BH);
-  }else{
-    const ty=line(elev.target);
-    elev.y+=clamp(ty-elev.y,-elev.speed*dt,elev.speed*dt);
-    if(Math.abs(elev.y-ty)<1)elev.y=ty;
-  }
+  if(elev.phase==='MOVING'){
+    const targetY=line(elevNextStop());
+    elev.y-=elev.dir*CONFIG.ELEV_SPEED*dt;
+    if((elev.dir>0&&elev.y<=targetY)||(elev.dir<0&&elev.y>=targetY)){
+      elev.y=targetY; elev.stop=elevNextStop(); elev.phase='OPENING'; elev.t=0;
+      for(const p of elev.passengers)p.floor=elev.stop; // floor só atualiza no piso EFETIVAMENTE atingido
+    }
+  } else if(elev.phase==='OPENING'){ elev.t+=dt; if(elev.t>=CONFIG.ELEV_OPEN){elev.phase='OPEN';elev.t=0;} }
+  else if(elev.phase==='OPEN'){ elev.t+=dt; if(elev.t>=CONFIG.ELEV_HOLD){elev.phase='CLOSING';elev.t=0;} }
+  else if(elev.phase==='CLOSING'){ elev.t+=dt; if(elev.t>=CONFIG.ELEV_CLOSE){ elev.phase='MOVING'; elev.t=0;
+    // Inverter direção SOMENTE nos extremos (SPEC §6.1): piso 0 → sobe, piso 3 → desce; intermediários mantêm.
+    elev.dir=elev.stop===0?1:elev.stop===IN-1?-1:elev.dir; } }
+  // Passageiros acompanham a cabine: y contínuo sempre (minimapa interpolado); floor só no atingido (acima).
+  for(const p of elev.passengers)p.py=elev.y;
 }
 
 /* ============ JOGADOR ============ */
@@ -282,11 +301,13 @@ function updatePlayer(dt){
         }
       }
     }
-    if(player.grounded&&!left&&!right&&Math.abs(player.x-ELEV_X)<24){
-      for(const fy of [line(0),line(1),line(2),line(3)]){
-        if(Math.abs(player.py-fy)<10){player.mode='ride';elev.mode='manual';elev.stop=Math.round((line(0)-fy)/BH);elev.target=elev.stop;
-          showMsg('↑↓ move · ←→ sai',1.5);beep(700,0.06,'sine');break;}
-      }
+    /* Embarque (SPEC §6, mínimo p/ T11): press ↑ na zona horizontal da porta, no chão, com a cabine
+       parada no andar do policial. O jogador não escolhe destino — a cabine circula sozinha. Regras
+       físicas completas (porta totalmente aberta, sem reembarque involuntário) são Task 3.2. */
+    if(up&&!prevUp&&player.grounded&&Math.abs(player.x-ELEV_X)<24&&Math.abs(elev.y-line(player.floor))<8){
+      player.mode='ride';player.x=ELEV_X;player.py=elev.y;player.floor=elev.stop;
+      elev.passengers.push(player);
+      showMsg('EMBARCOU — ↓ sai quando a cabine parar',1.5);beep(700,0.06,'sine');
     }
   }
   else if(player.mode==='ramp'){
@@ -298,13 +319,15 @@ function updatePlayer(dt){
   }
   else if(player.mode==='ride'){
     player.moving=false;
-    player.py=elev.y;player.x=ELEV_X;
-    const upNow=!!keys['ArrowUp'],downNow=!!keys['ArrowDown'];
-    if(upNow&&!prevUp)elev.target=clamp(elev.stop+1,0,IN-1),elev.stop=elev.target;
-    if(downNow&&!prevDown)elev.target=clamp(elev.stop-1,0,IN-1),elev.stop=elev.target;
-    if((left||right)&&Math.abs(elev.y-line(elev.stop))<2){
+    player.x=ELEV_X;
+    /* Saída (SPEC §6, mínimo p/ T11): press ↓ com a cabine PARADA no andar; ↓ em trânsito NÃO
+       desembarca. Regra completa (somente durante OPEN, sem reembarque involuntário) é Task 3.2.
+       O jogador não seleciona destino: a cabine segue o percurso autônomo (0→1→2→3→2→1→0). */
+    const downNow=!!keys['ArrowDown'];
+    if(downNow&&!prevDown&&Math.abs(elev.y-line(elev.stop))<1){
       player.floor=elev.stop;player.py=line(elev.stop);player.mode='walk';player.grounded=true;
-      elev.mode='auto';elev.dir=elev.stop>=IN-1?-1:1;
+      const i=elev.passengers.indexOf(player);if(i>=0)elev.passengers.splice(i,1);
+      beep(500,0.06,'sine');
     }
   }
   prevUp=!!keys['ArrowUp'];prevDown=!!keys['ArrowDown'];
@@ -430,6 +453,9 @@ function startLevel(){
   resetItemBudget(); // orçamento de itens por tentativa (SPEC §4.1): máx 4 gerados, não repõe por coleta
   invulnT=0;contactIds.clear();blinkT=0; // estado transitório de colisão (SPEC §3.2/§12)
   player.x=ELEV_X;player.floor=0;player.py=line(0);player.vy=0;player.grounded=true;player.mode='walk';
+  /* Elevador autônomo (SPEC §6.1): estado inicial por tentativa — piso 0, portas abertas, direção
+     subida; passageiros zerados (o policial volta a pé; ninguém fica órfão no roster). */
+  elev.y=line(0);elev.stop=0;elev.dir=1;elev.phase='OPEN';elev.t=0;elev.passengers.length=0;
   camX=clamp(player.x-W/2,0,WORLD_W-W);
   thief.floor=1;thief.x=ELEV_X;
   thief.py=line(1);thief.mode='walk';thief.dir=Math.sign(upConn(1).lowerX-ELEV_X)||1;thief.decTimer=0.4;thiefVisible=true;
@@ -777,8 +803,8 @@ function stepSim(dt){
   if(msgTimer>0){msgTimer-=dt;if(msgTimer<=0)document.getElementById('msg').textContent='';}
   if(flashT>0)flashT-=dt;
   if(blinkT>0)blinkT-=dt;
-  updateElev(dt);
   if(state==='playing'&&!paused){
+    updateElev(dt); // pausa congela cabine/portas (T21); a pausa integral (tempo/física/animações) é Task 3.2
     if(invulnT>0)invulnT-=dt;
     if(player.moving||thief.moving)animT+=dt;
     updatePlayer(dt);updateThief(dt);updateObstacles(dt);updateBonuses(dt);updateParticles(dt);
@@ -845,15 +871,18 @@ window.KK.test = {
       legend:MM_LEGEND.map(e=>({label:e[0],shape:e[2]}))};
   },
   setThiefVisible(v){ thiefVisible=!!v; },
-  setElevProbe(y){ elev.y=y; }, // fase determinística p/ testes de exibição (a máquina de estados é Task 3.1; aqui só SEMEAR a posição lida pelo minimapa)
+  setElevProbe(y){ elev.y=y; }, // semeia a posição contínua da cabine p/ testes de exibição (máquina de estados autônoma: Tarefa 3.1)
 };
-/* Snapshot defensivo: campos de fases futuras (elev.phase, heliState) ainda não existem — ler com guarda.
-   `stairs` (Tarefa 2.1) já é fonte única de geometria: exposto diretamente. */
+/* Snapshot defensivo: heliState (fase futura) ainda não existe — ler com guarda.
+   `stairs` (Tarefa 2.1) já é fonte única de geometria: exposto diretamente.
+   `elev` (Tarefa 3.1): máquina de estados real — phase ∈ MOVING/OPENING/OPEN/CLOSING;
+   `passengers` = roster a bordo (referências aos personagens, com y contínuo e floor do último piso atingido). */
 function snapshot(){ return { state, level, score, lives, timeLeft, paused, invulnT, contacts:[...contactIds],
   itemBudgetLeft:itemBudget, itemSpawnedThisAttempt:itemSpawnedThisAttempt, itemSimulCount:bonuses.length,
   player:{x:player.x,floor:player.floor,vy:player.vy,grounded:player.grounded,crouch:player.crouch,mode:player.mode},
   thief:{x:thief.x,floor:thief.floor,mode:thief.mode,dir:thief.dir},
-  elev:{y:elev.y,stop:elev.stop,dir:elev.dir,phase:(typeof elev.phase!=='undefined'?elev.phase:null)},
+  elev:{y:elev.y,stop:elev.stop,dir:elev.dir,phase:elev.phase,
+    passengers:elev.passengers.map(p=>({who:p===player?'policial':'ladrao',y:p.py,floor:p.floor}))},
   obstacles:obstacles.map(o=>({id:o.id,type:o.type,floor:o.floor,x:o.x,dir:o.dir})),
   bonuses:bonuses.map(b=>({type:b.type,floor:b.floor,x:b.x,life:b.life})),
   heli:{active:heliActive,state:(typeof heliState!=='undefined'?heliState:null),x:heliX},
