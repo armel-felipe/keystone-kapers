@@ -54,9 +54,30 @@ const WORLD_W=1920;
 const BX0=40,BX1=WORLD_W-40;
 const RAMPS=[80,WORLD_W-80];
 const ELEV_X=WORLD_W/2;
-const baseLeft=l=>(l%2===1);
-// lê o global mutável level por design (re-side das escadas acontece em startLevel())
-function rampXForFloor(f){if(f>=ROOF)return -1;const left=((f+(baseLeft(level)?0:1))%2)===0;return left?RAMPS[0]:RAMPS[1];}
+/* ============ GEOMETRIA ÚNICA DAS ESCADAS (Tarefa 2.1 — SPEC §2/§5) ============ */
+/* Fonte única de verdade: `stairs` = 4 conexões entre pisos, reconstruída em startLevel().
+   Fase ímpar: L/R/L/R; fase par: R/L/R/L (spec §2). lowerX/upperX = coluna X do desenho:
+   draw() ancora a escada de cada conexão no rampX do piso de origem (ruling P4 — ver relatório). */
+let stairs=[];
+function buildStairs(level){
+  const baseLeft=(level%2===1); // ímpar: piso 0 à esquerda...
+  const arr=[];
+  for(let f=0;f<3;f++){ // 3 conexões entre pisos internos: 0→1, 1→2, 2→3
+    const side=((f+(baseLeft?0:1))%2===0)?'left':'right';
+    arr.push({from:f,to:f+1,side,lowerX:side==='left'?RAMPS[0]:RAMPS[1],upperX:side==='left'?RAMPS[0]:RAMPS[1]});
+  }
+  // 4ª conexão: último piso interno (3) → cobertura (4); continua o zigzag
+  const side4=(baseLeft?'right':'left');
+  arr.push({from:3,to:4,side:side4,lowerX:side4==='left'?RAMPS[0]:RAMPS[1],upperX:side4==='left'?RAMPS[0]:RAMPS[1]});
+  return arr;
+}
+/* Consultas: upConn(f)=conexão com from===f (subir do piso f); downConn(f)=conexão com to===f (descer do piso f).
+   NUNCA usar a conexão f→f+1 para descer: descer do piso f usa downConn(f)=(f-1)→f. */
+function upConnections(f){return stairs.filter(s=>s.from===f);}
+function upConn(f){const a=upConnections(f);return a.length?a[0]:null;}
+function downConnections(f){return stairs.filter(s=>s.to===f);}
+function downConn(f){const a=downConnections(f);return a.length?a[0]:null;}
+function connectionBetween(a,b){return stairs.find(s=>(s.from===a&&s.to===b)||(s.from===b&&s.to===a));}
 const line=f=>H-MAPH-f*BH;
 const SLOTS=[];
 for(let x=140;x<WORLD_W-140;x+=80){
@@ -183,7 +204,8 @@ function updateThief(dt){
   thief.moving=true;
   if(thief.mode==='walk'){
     thief.decTimer-=dt;
-    const myRamp=rampXForFloor(thief.floor);
+    const uc=upConn(thief.floor); // sobe pela conexão f→f+1 (coluna X_f); no telhado não há upConn
+    const myRamp=uc?uc.lowerX:-1;
     if(thief.floor===ROOF){thief.dir=Math.sign(heliX-thief.x)||1;}          // no telhado corre ao helicóptero
     else if(thief.decTimer<=0){
       thief.decTimer=Math.max(0.2,0.8-level*0.05)+rnd()*0.4;
@@ -226,7 +248,9 @@ function updateElev(dt){
 }
 
 /* ============ JOGADOR ============ */
-function inRamp(x,floor){const rx=floor>=ROOF?rampXForFloor(ROOF-1):rampXForFloor(floor);return Math.abs(x-rx)<20;}
+/* Zonas de entrada das escadas (SPEC §5): subir usa upConn(floor) (conexão from===floor);
+   descer usa downConn(floor) (conexão to===floor) — NUNCA a conexão f→f+1 para descer. */
+function onStairsZone(x,floor){return stairs.some(s=>(s.from===floor||s.to===floor)&&Math.abs(x-s.lowerX)<20);}
 function updatePlayer(dt){
   const up=keys['ArrowUp'],down=keys['ArrowDown'],left=keys['ArrowLeft'],right=keys['ArrowRight'],jump=keys[' '];
   player.crouch=false;
@@ -234,15 +258,19 @@ function updatePlayer(dt){
     let mv=0;if(left)mv=-1;if(right)mv=1;
     player.moving=Math.abs(mv)>0;
     player.x=clamp(player.x+mv*OFF_SPEED*dt,BX0+10,BX1-10);   // extensão TOTAL do mapa
-    if(down&&player.grounded&&!inRamp(player.x,player.floor)&&Math.abs(player.x-ELEV_X)>24)player.crouch=true;
+    if(down&&player.grounded&&!onStairsZone(player.x,player.floor)&&Math.abs(player.x-ELEV_X)>24)player.crouch=true;
     if(jump&&player.grounded&&!player.crouch){player.vy=JUMP_V;player.grounded=false;beep(320,0.06,'square');}
     if(!player.grounded){player.vy-=G*dt;player.py-=player.vy*dt;
       if(player.py>=line(player.floor)){player.py=line(player.floor);player.vy=0;player.grounded=true;
         spawnParticles(player.x,player.py,6,'#cfc');}}
-    if(player.grounded&&inRamp(player.x,player.floor)){
-      const rx=rampXForFloor(player.floor);
-      if(up&&player.floor<ROOF){player.mode='ramp';player.rampX=rx;player.rampFrom=player.floor;player.rampTo=player.floor+1;player.rampT=0;player.grounded=false;}
-      else if(down&&player.floor>0){player.mode='ramp';player.rampX=rx;player.rampFrom=player.floor;player.rampTo=player.floor-1;player.rampT=0;player.grounded=false;}
+    if(player.grounded){
+      if(up&&player.floor<ROOF){
+        const uc=upConn(player.floor); // conexão floor→floor+1 (coluna X_floor)
+        if(uc&&Math.abs(player.x-uc.lowerX)<20){player.mode='ramp';player.rampX=uc.lowerX;player.rampFrom=player.floor;player.rampTo=player.floor+1;player.rampT=0;player.grounded=false;}
+      }else if(down&&player.floor>0){
+        const dc=downConn(player.floor); // conexão (floor-1)→floor (coluna X_{floor-1})
+        if(dc&&Math.abs(player.x-dc.lowerX)<20){player.mode='ramp';player.rampX=dc.lowerX;player.rampFrom=player.floor;player.rampTo=player.floor-1;player.rampT=0;player.grounded=false;}
+      }
     }
     if(player.grounded&&!left&&!right&&Math.abs(player.x-ELEV_X)<24){
       for(const fy of [line(0),line(1),line(2),line(3)]){
@@ -280,11 +308,11 @@ let itemBudget=0,itemSpawnedThisAttempt=0,itemTimer=0;
 function resetItemBudget(){ itemBudget=CONFIG.ITEM_BUDGET; itemSpawnedThisAttempt=0;
   itemTimer=rndRange(CONFIG.ITEM_INTERVAL[0],CONFIG.ITEM_INTERVAL[1]); }
 /* Geração segura: piso interno (0..IN-1), espaço livre afastado de cabine/escadas/obstáculos/
-   outros itens/posição imediata do policial. Topologia formal de escadas chega na Tarefa 2.1. */
+   outros itens/posição imediata do policial. Topologia de escadas: fonte única `stairs` (Tarefa 2.1). */
 function itemSpotFree(f,x){
   if(f<0||f>=IN)return false;                                    // só piso interno
   if(Math.abs(x-ELEV_X)<60)return false;                           // cabine do elevador
-  for(const r of RAMPS)if(Math.abs(x-r)<50)return false;              // escadas (topologia atual)
+  for(const s of stairs)if(Math.abs(x-s.lowerX)<50)return false;     // escadas (colunas da topologia atual)
   for(const o of obstacles)if(o.floor===f&&Math.abs(o.x-x)<48)return false; // obstáculos
   for(const b of bonuses)if(b.floor===f&&Math.abs(b.x-x)<48)return false;   // outros itens
   if(Math.abs(x-player.x)<64)return false;                           // posição imediata do policial
@@ -387,17 +415,18 @@ function resolveAttempt(kind){
   }
 }
 function startLevel(){
+  stairs=buildStairs(level); // fonte única de geometria das escadas (SPEC §5): consultas leem `stairs`
   clearObstacles();
   resetItemBudget(); // orçamento de itens por tentativa (SPEC §4.1): máx 4 gerados, não repõe por coleta
   invulnT=0;contactIds.clear();blinkT=0; // estado transitório de colisão (SPEC §3.2/§12)
   player.x=ELEV_X;player.floor=0;player.py=line(0);player.vy=0;player.grounded=true;player.mode='walk';
   camX=clamp(player.x-W/2,0,WORLD_W-W);
   thief.floor=1;thief.x=ELEV_X;
-  thief.py=line(1);thief.mode='walk';thief.dir=Math.sign(rampXForFloor(1)-ELEV_X)||1;thief.decTimer=0.4;thiefVisible=true;
-  heliX=rampXForFloor(3)===RAMPS[0]?RAMPS[1]:RAMPS[0];
+  thief.py=line(1);thief.mode='walk';thief.dir=Math.sign(upConn(1).lowerX-ELEV_X)||1;thief.decTimer=0.4;thiefVisible=true;
+  heliX=upConn(3).lowerX===RAMPS[0]?RAMPS[1]:RAMPS[0]; // helicóptero na extremidade oposta à última escada (3→4)
   heliActive=false;timeMax=CONFIG.TIME_MAX;timeLeft=timeMax; // tempo FIXO por tentativa (SPEC §3.1)
   spawnObstacles();
-  showMsg(`FASE ${level} — ESCADA ${rampXForFloor(1)===RAMPS[0]?'ESQUERDA':'DIREITA'}`,1.6);
+  showMsg(`FASE ${level} — ESCADA ${upConn(1).side==='left'?'ESQUERDA':'DIREITA'}`,1.6);
 }
 
 /* ============ SPRITES ============ */
@@ -633,10 +662,10 @@ function draw(){
   const RL=line(ROOF);
   dith(BX0-4,RL-6,BX1-BX0+8,6,'#8a8a8a','#7a7a7a');
   for(let i=0;BX0+i*25<BX1;i++)R(BX0+i*25,RL-8,12,4,['#c22','#d9c34a','#3a3','#46d'][i%4]);
-  // escadas rolantes (degraus): 1 por andar, zigzag
-  for(let f=0;f<IN;f++){const rx=rampXForFloor(f),s=rx<ELEV_X?1:-1;
+  // escadas rolantes (degraus): 1 por conexão, zigzag — fonte única: `stairs` (Tarefa 2.1)
+  for(const s of stairs){const rx=s.lowerX,sg=rx<ELEV_X?1:-1;
     for(let i=0;i<8;i++){
-      R(rx+s*(14-i*3.5)-6,line(f)-i*9.5,12,2,'#ee8');R(rx+s*(14-i*3.5)-6,line(f)-i*9.5+2,12,2,'#cc4');}}
+      R(rx+sg*(14-i*3.5)-6,line(s.from)-i*9.5,12,2,'#ee8');R(rx+sg*(14-i*3.5)-6,line(s.from)-i*9.5+2,12,2,'#cc4');}}
   // elevador: trilhos + cabine
   R(ELEV_X-28,HUD,3,line(IN-1)-HUD+6,'#666');R(ELEV_X+26,HUD,3,line(IN-1)-HUD+6,'#666');
   R(ELEV_X-26,elev.y-6,52,8,'#46d');R(ELEV_X-26,elev.y-6,52,2,'#8af');R(ELEV_X-26,elev.y+2,52,2,'#112288');
@@ -709,7 +738,7 @@ window.KK={get state(){return state},get score(){return score},get lives(){retur
   get level(){return level},get playerX(){return player.x},get thiefX(){return thief.x},
   get camX(){return camX},get timeLeft(){return timeLeft},
   get playerFloor(){return player.floor},get thiefFloor(){return thief.floor},
-  get heliX(){return heliX},get rampXs(){return [0,1,2,3].map(f=>rampXForFloor(f))}};
+  get heliX(){return heliX},get rampXs(){return [0,1,2,3].map(f=>{const uc=upConn(f);return uc?uc.lowerX:-1})}};
 /* ============ HOOKS DE TESTE (T0.2) ============ */
 window.KK.test = {
   ready: true,
@@ -735,7 +764,8 @@ window.KK.test = {
   setConfigProbe(k,v){ CONFIG[k]=v; },
   state(){ return snapshot(); }
 };
-/* Snapshot defensivo: campos de fases futuras (elev.phase, heliState, stairs) ainda não existem — ler com guarda. */
+/* Snapshot defensivo: campos de fases futuras (elev.phase, heliState) ainda não existem — ler com guarda.
+   `stairs` (Tarefa 2.1) já é fonte única de geometria: exposto diretamente. */
 function snapshot(){ return { state, level, score, lives, timeLeft, paused, invulnT, contacts:[...contactIds],
   itemBudgetLeft:itemBudget, itemSpawnedThisAttempt:itemSpawnedThisAttempt, itemSimulCount:bonuses.length,
   player:{x:player.x,floor:player.floor,vy:player.vy,grounded:player.grounded,crouch:player.crouch,mode:player.mode},

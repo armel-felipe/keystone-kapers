@@ -260,3 +260,45 @@ test('T22b: captura pontua via captureScore, avança fase e reinicia com 50s', a
   expect(r.lives).toBe(4);             // captura não custa vida
   expect(Math.round(r.t)).toBe(50);    // tentativa reinicia com 50 s
 });
+
+/* ============ Tarefa 2.1: fonte única de geometria `stairs` (SPEC §2/§5) ============ */
+
+test('T10: fases ímpar/par espelham escadas; subir/descer cada conexão', async ({page})=>{
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    window.KK.test.reset(); window.KK.test.setLevel(1); const odd=window.KK.test.state().stairs;
+    window.KK.test.setLevel(2); const even=window.KK.test.state().stairs;
+    return {odd,even};
+  });
+  expect(r.odd.length).toBe(4); expect(r.even.length).toBe(4);
+  // lado das conexões deve espelhar entre paridades
+  expect(r.odd.map(s=>s.side)).toEqual(['left','right','left','right']);
+  expect(r.even.map(s=>s.side)).toEqual(['right','left','right','left']);
+  // Step 3 (brief): descer do 3º ao 2º andar usa a conexão 2→3 (to===3), nunca a 3→4
+  const d=await page.evaluate(()=>{
+    window.KK.test.setLevel(1);
+    const st=window.KK.test.state().stairs;
+    const down3=st.filter(s=>s.to===3);            // downConn(3): conexão com to===3
+    const up3=st.filter(s=>s.from===3);            // upConn(3): conexão 3→4 (cobertura)
+    return {down3:down3.map(s=>`${s.from}->${s.to}`), up3:up3.map(s=>`${s.from}->${s.to}`),
+            down3X:down3.length?down3[0].lowerX:null};
+  });
+  expect(d.down3).toEqual(['2->3']);   // descer do andar 3 usa a conexão 2→3
+  expect(d.up3).toEqual(['3->4']);     // subir do andar 3 usa a conexão 3→4
+  // comportamento: policial no andar 3, na entrada da conexão 2→3, desce para o andar 2
+  const trav=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(17); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.clearObstaclesProbe(); T.setLevel(1);
+    const st=T.state().stairs;
+    const c=st.find(s=>s.to===3);               // conexão 2→3 (descida do andar 3)
+    T.placePlayer(c.lowerX,3);                   // entrada da conexão no andar 3
+    T.setKey('ArrowDown',true);
+    for(let i=0;i<45;i++)T.step(0.016);          // ~0.72 s: monta a escada (>0.5 s de trajeto)
+    const s=T.state();
+    T.setKey('ArrowDown',false); T.freeze(false);
+    return {floor:s.player.floor, mode:s.player.mode, x:s.player.x};
+  });
+  expect(trav.floor).toBe(2);                    // desceu do andar 3 para o 2 (conexão 2→3)
+  expect(trav.mode).toBe('walk');
+});
