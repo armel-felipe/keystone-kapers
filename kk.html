@@ -200,12 +200,56 @@ function beep(f,d=0.1,t='square',v=0.05){if(!AC||paused)return;try{const o=AC.cr
 function fanfare(){[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,0.16,'square',0.06),i*120));}
 function showMsg(t,d=2){document.getElementById('msg').textContent=t;msgTimer=d;}
 
-/* ============ OBSTÁCULOS ============ */
+/* ============ OBSTÁCULOS (Tarefa 5.1 — SPEC §9) ============ */
+/* CONTRATO COMUM (§9.1): todo obstáculo carrega {id,type,floor,x,dir,speed,state,t,hit:{w,h},pose}.
+   Renderização (drawObstacle) e colisão (checkCollisions) consomem a MESMA geometria (hit+pose) — sem
+   largura fixa divergente do sprite. Lógica independente de framerate: movimento linear em dt + colisão
+   horizontal varrida (prevX→x) para obstáculos rápidos não atravessarem o policial.
+   VELOCIDADES LIMITADAS EM FAIXAS (§9.2/§9.4) — corrige o bug `60+level*8` (crescimento infinito,
+   ~300 na fase 30): carrinho ∈[75,135], avião ∈[65,130], bola fixa 70. A curva de dificuldade completa
+   (contagens de onda / validador de superabilidade / T20) é da Task 5.2; aqui só as faixas. */
+const OB={
+  CART_W:40, CART_H:28,        // §9.2: largura lógica 36–42, altura 25–30 (sujeitas ao teste de salto T18)
+  RADIO_H:28,                  // §9.4: rádio imóvel, altura inicial 25–30
+  BALL_R:9,                    // §9.3: raio lógico 9
+  PLANE_BASE:34, PLANE_TH:14,  // §9.4: biplano base 34, topo 48–52 (base+th=48)
+  CART_ACT:240, CART_LOCK:160, // §9.2: zona de ativação / de compromisso (trava a direção)
+  BALL_SPEED:70, BALL_PERIOD:1.35, // §9.3: período inicial 1,35 s (bola: hipótese de tuning p/ 5.2)
+  HIGH_HC:45, LOW_HC:16,       // §9.3: ápice do centro da bola alta (base 36>22 agachado) / baixa (topo 25)
+};
+/* Velocidade por tipo, LIMITADA à faixa. Fase≥3 (carrinho) / ≥4 (avião) escala dentro da faixa via
+   phaseProfile (decisão documentada no relatório); pisos iniciais usam o piso da faixa. NUNCA cresce sem limite. */
+function cartSpeed(){ return clamp(phaseProfile(level).cartSpeed||CONFIG.CART_SPEED0, CONFIG.CART_SPEED0, CONFIG.CART_SPEED_MAX); }
+function planeSpeed(){ return clamp(phaseProfile(level).planeSpeed||65, 65, 130); }
+/* Fábrica do contrato comum (§9.1). `pose` guarda a geometria derivada da simulação (bola: hc; avião: base). */
+function makeObstacle(type,floor,x,opts={}){
+  const o={id:++obstacleSeq,type,floor,x,dir:opts.dir||1,speed:0,state:'idle',t:opts.t||0,spin:0,
+           hit:{w:0,h:0},pose:{},prevX:x};
+  if(type==='cart'){ o.hit={w:OB.CART_W,h:OB.CART_H}; o.speed=cartSpeed(); o.state='patrol'; }
+  else if(type==='radio'){ o.hit={w:OB.CART_W,h:OB.RADIO_H}; o.speed=0; o.state='static'; }
+  else if(type==='ball'){
+    o.hit={w:OB.BALL_R*2,h:OB.BALL_R*2}; o.speed=OB.BALL_SPEED; o.state='roll';
+    o.high=!!opts.high; o.period=OB.BALL_PERIOD; o.hcMin=OB.BALL_R; o.hcMax=opts.high?OB.HIGH_HC:OB.LOW_HC;
+    o.pose={hc:o.hcMin,period:o.period};
+  }
+  else if(type==='plane'){ o.hit={w:52,h:OB.PLANE_TH}; o.speed=planeSpeed(); o.state='flight'; o.pose={base:OB.PLANE_BASE}; }
+  return o;
+}
 function clearObstacles(){obstacles=[];bonuses=[];}
+/* Segurança de spawn (§9.5): proíbe spawn a <140 u do policial no MESMO piso, sobre portas/escadas/cabine
+   ou sobreposto a outro obstáculo. (O validador completo de superabilidade/onda é da Task 5.2.) */
+function obstacleSpotFree(f,x){
+  if(f===player.floor&&Math.abs(x-player.x)<140)return false;    // 140 u do policial no mesmo piso
+  for(const s of stairs)if(Math.abs(x-s.lowerX)<50)return false;  // sobre escadas
+  if(Math.abs(x-ELEV_X)<60)return false;                         // sobre portas/cabine do elevador
+  for(const o of obstacles)if(o.floor===f&&Math.abs(o.x-x)<48)return false; // sobreposição
+  return true;
+}
 function spawnObstacles(){
   const pools=[0,1,2,3].map(()=>{const s=[...SLOTS];for(let i=s.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[s[i],s[j]]=[s[j],s[i]];}return s;});
   const put=(type,f)=>{if(!pools[f].length)return;const x=pools[f].pop();
-    obstacles.push({id:++obstacleSeq,type,floor:f,x,dir:rnd()<0.5?-1:1,t:rnd()*6,spin:0});};
+    if(!obstacleSpotFree(f,x))return; // segurança de spawn (§9.5)
+    obstacles.push(makeObstacle(type,f,x,{dir:rnd()<0.5?-1:1,t:rnd()*6}));};
   const nCart=Math.min(10,2+level),nBall=Math.min(6,1+Math.floor(level/2)),
         nRad=level>=2?Math.min(6,1+Math.floor((level+1)/2)):0,nPl=level>=3?Math.min(4,level-1):0;
   for(let i=0;i<nCart;i++)put('cart',i%IN);
@@ -213,21 +257,47 @@ function spawnObstacles(){
   for(let i=0;i<nRad;i++)put('radio',(i+1)%IN);
   for(let i=0;i<nPl;i++)put('plane',(i+2)%IN);
 }
+/* Movimento: subpasso fixo (independente de framerate) — cada obstáculo integra em passos ≤1/60 s.
+   A colisão varrida (prevX→x em checkCollisions) garante que obstáculos rápidos não atravessem o policial. */
+const OB_SUBSTEP=1/60;
 function updateObstacles(dt){
-  for(const o of obstacles){
-    o.t+=dt;o.spin+=dt*20;
-    if(o.type==='cart'){ // avança pelo chão; recua antes do elevador
-      o.x+=o.dir*(60+level*8)*dt;
-      if(o.x<BX0+20){o.x=BX0+20;o.dir=1;} if(o.x>BX1-20){o.x=BX1-20;o.dir=-1;}
-      if(Math.abs(o.x-ELEV_X)<34&&Math.sign(ELEV_X-o.x)===o.dir)o.dir*=-1;
-    }else if(o.type==='ball'){
-      o.x+=o.dir*(70+level*8)*dt;
-      if(o.x<BX0+14){o.x=BX0+14;o.dir=1;} if(o.x>BX1-14){o.x=BX1-14;o.dir=-1;}
-    }else if(o.type==='plane'){
-      o.x+=o.dir*(50+level*6)*dt;
-      if(o.x<BX0+24){o.x=BX0+24;o.dir=1;} if(o.x>BX1-24){o.x=BX1-24;o.dir=-1;}
-    }
+  for(const o of obstacles) o.prevX=o.x; // colisão varrida: posição inicial do quadro (antes dos subpassos)
+  const n=Math.max(1,Math.ceil(dt/OB_SUBSTEP)), h=dt/n;
+  for(let s=0;s<n;s++)for(const o of obstacles){ o.t+=h; o.spin+=h*20;
+    if(o.type==='cart')updateCart(o,h);
+    else if(o.type==='ball')updateBall(o,h);
+    else if(o.type==='plane')updatePlane(o,h);
+    // radio: imóvel (speed=0) — sem movimento (§9.4)
   }
+}
+/* FLUXO DE APROXIMAÇÃO FRONTAL DO CARRINHO (§9.2): patrulha → ativação (240 u, direção ao policial)
+   → compromisso (160 u, trava a direção; não persegue mudanças do policial durante o salto). Rebatimento
+   junto ao elevador só em patrulha (nunca junto ao personagem). Manobras nas extremidades fora do contato. */
+function updateCart(o,dt){
+  const sameFloor=player.floor===o.floor;
+  const dist=sameFloor?Math.abs(o.x-player.x):Infinity;
+  if(sameFloor&&dist<OB.CART_ACT&&o.state!=='committed'){
+    o.dir=Math.sign(player.x-o.x)||o.dir||1;            // direção de aproximação ao policial
+    o.state=dist<OB.CART_LOCK?'committed':'approach';
+  }else if(o.state==='committed'&&dist>OB.CART_ACT){
+    o.state='patrol';                                    // policial afastou: reavalia (sem bloqueio permanente)
+  }
+  o.x+=o.dir*o.speed*dt;
+  const lo=BX0+20,hi=BX1-20;
+  if(o.x<lo){o.x=lo;o.dir=1;} if(o.x>hi){o.x=hi;o.dir=-1;} // manobra nas extremidades (fora do contato)
+  if(o.state==='patrol'&&Math.abs(o.x-ELEV_X)<34&&Math.sign(ELEV_X-o.x)===o.dir)o.dir*=-1; // retorno junto ao elevador (só patrulha)
+}
+/* Bola de praia (§9.3): arco com altura configurável (hcMin..hcMax), fase previsível (o.t), rotação (spin)
+   e sombra no chão. A posição efetiva (pose.hc) é usada DESENHAR E COLIDIR (mesma geometria). */
+function updateBall(o,dt){
+  o.x+=o.dir*o.speed*dt;
+  if(o.x<BX0+14){o.x=BX0+14;o.dir=1;} if(o.x>BX1-14){o.x=BX1-14;o.dir=-1;}
+  o.pose.hc=o.hcMin+(o.hcMax-o.hcMin)*Math.abs(Math.sin(Math.PI*o.t/o.period));
+}
+/* Biplano (§9.4): voo horizontal à altura fixa (pose.base=34). Agachado (22 u) passa; em pé (44 u) colide. */
+function updatePlane(o,dt){
+  o.x+=o.dir*o.speed*dt;
+  if(o.x<BX0+24){o.x=BX0+24;o.dir=1;} if(o.x>BX1-24){o.x=BX1-24;o.dir=-1;}
 }
 
 /* ============ IA DO LADRÃO (Tarefa 4.1 — SPEC §7) ============ */
@@ -580,6 +650,9 @@ function updateBonuses(dt){
    ativo — contato prolongado só penaliza de novo após separação física (SPEC §3.2). blinkT: piscar do policial. */
 let invulnT=0; const contactIds=new Set(); let blinkT=0;
 let obstacleSeq=0; // IDs estáveis de obstáculo (contato único por episódio)
+/* Meia-largura horizontal de colisão do policial (Tarefa 5.1). 0 = policial pontual no eixo x (modelo
+   atual); a margem favorável ao jogador vem de hit.{w,h} ≤ sprite (geometria unificada §9.1). */
+const PLAYER_HW=0;
 /* Consequência do contato: biplano letal (CONFIG.PLANE_FATAL) custa −1 vida; comuns custam −9 s.
    Contatos simultâneos não acumulam: invulnT bloqueia penalidades repetidas no mesmo instante. */
 function applyHit(o){
@@ -601,13 +674,17 @@ function checkCollisions(){
     if(obstacles!==obs)return; // tentativa reiniciada no meio da iteração: um único desfecho terminal por tick
     if(o.floor!==player.floor)continue;
     const L=line(o.floor);
-    let hit=false;
-    if(o.type==='plane'){const pb=L-34,pt=L-48;
-      hit=Math.abs(o.x-player.x)<26&&top<pb&&bottom>pt;}
-    else if(o.type==='ball'){const cy=L-8-Math.abs(Math.sin(o.t*5))*10;
-      hit=Math.abs(o.x-player.x)<12&&bottom>cy-12&&top<cy+12;}
-    else{const oh=30;
-      hit=Math.abs(o.x-player.x)<15&&bottom>L-oh;}
+    /* GEOMETRIA ÚNICA (§9.1): AABB horizontal varrido (prevX→x, independe de framerate) + vertical derivada
+       de hit/pose — as MESMAS dimensões que drawObstacle usa. Margem favorável ao jogador: hit ≤ sprite. */
+    const hw=o.hit.w/2;
+    const x0=Math.min(o.prevX,o.x)-hw, x1=Math.max(o.prevX,o.x)+hw;
+    const hOverlap=x1>player.x-PLAYER_HW&&x0<player.x+PLAYER_HW;
+    let oTop,oBottom;
+    if(o.type==='ball'){const cy=L-o.pose.hc;oTop=cy-o.hit.h/2;oBottom=cy+o.hit.h/2;}
+    else if(o.type==='plane'){oBottom=L-o.pose.base;oTop=L-o.pose.base-o.hit.h;}
+    else{oBottom=L;oTop=L-o.hit.h;} // carrinho/rádio no chão
+    const vOverlap=top<oBottom&&oTop<bottom;
+    const hit=hOverlap&&vOverlap;
     if(hit){
       nowContact.add(o.id);
       if(!contactIds.has(o.id)){contactIds.add(o.id);applyHit(o);} // penaliza uma vez por episódio de contato
@@ -860,10 +937,12 @@ function updateParticles(dt){for(let i=particles.length-1;i>=0;i--){const p=part
 function drawObstacle(o){
   const L=line(o.floor),x=o.x;
   if(o.type==='cart')drawSpr(SPR.cart,x,L,false);
-  else if(o.type==='ball'){const cy=L-8-Math.abs(Math.sin(o.t*5))*10;
-    drawSpr(SPR.ballA,x,cy+12,false);} // ballA já é redonda; girar = trocar paleta por frame
+  else if(o.type==='ball'){const cy=L-o.pose.hc; // pose.hc = A MESMA geometria usada em checkCollisions
+    drawSpr(SPR.ballA,x,cy+12,false);                       // sprite 8×8 (24px) centrado no centro efetivo
+    R(x-8,L-2,16,3,'rgba(0,0,0,.3)');                        // sombra no chão (§9.3)
+    const rx=Math.cos(o.spin)*5; R(x+rx-1,cy-1,3,3,'#fff');}    // rotação: marca orbitando (spin da sim)
   else if(o.type==='radio')drawSpr(SPR.radio,x,L,false);
-  else if(o.type==='plane')drawSpr(SPR.plane,x,L-34,false);
+  else if(o.type==='plane')drawSpr(SPR.plane,x,L-o.pose.base,false); // voo à altura fixa (pose.base=34)
 }
 function dith(x,y,w,h,ca,cb){R(x,y,w,h,ca);for(let j=0;j<h;j+=2)for(let i=((j>>1)%2)*2;i<w;i+=4)R(x+i,y+j,2,2,cb);}
 function drawFloorBG(f){
@@ -1082,7 +1161,7 @@ window.KK.test = {
   freeze(on){ manualClock=!!on; }, // salva-guarda de relógio determinístico: loop real para de avançar a sim
   placePlayer(x,floor){ player.x=x; player.floor=floor; player.py=line(floor); player.vy=0; player.grounded=true; player.mode='walk'; },
   placeThief(x,floor){ thief.x=x; thief.floor=floor; thief.py=line(floor); thief.mode='walk'; thiefVisible=true; },
-  spawnObstacleProbe(type,floor,x){ obstacles.push({id:++obstacleSeq,type,floor,x,dir:1,t:0,spin:0}); },
+  spawnObstacleProbe(type,floor,x,opts={}){ obstacles.push(makeObstacle(type,floor,x,opts)); }, // contrato comum (§9.1); opts={dir,high,t}
   spawnItemProbe(type,floor,x){ bonuses.push({type,floor,x,life:CONFIG.ITEM_LIFE}); }, // injeção direta p/ testes (fora do orçamento)
   clearObstaclesProbe(){ obstacles=[]; },
   setConfigProbe(k,v){ CONFIG[k]=v; },
@@ -1121,7 +1200,7 @@ function snapshot(){ return { state, level, score, lives, timeLeft, paused, invu
   thief:{x:thief.x,floor:thief.floor,mode:thief.mode,dir:thief.dir,aiState:thief.aiState,elevAuth:thief.elevAuth,flips:thief.flips},
   elev:{y:elev.y,stop:elev.stop,dir:elev.dir,phase:elev.phase,
     passengers:elev.passengers.map(p=>({who:p===player?'policial':'ladrao',y:p.py,floor:p.floor}))},
-  obstacles:obstacles.map(o=>({id:o.id,type:o.type,floor:o.floor,x:o.x,dir:o.dir})),
+  obstacles:obstacles.map(o=>({id:o.id,type:o.type,floor:o.floor,x:o.x,dir:o.dir,speed:o.speed,state:o.state,hit:{w:o.hit.w,h:o.hit.h},pose:{...o.pose},period:o.period})),
   bonuses:bonuses.map(b=>({type:b.type,floor:b.floor,x:b.x,life:b.life})),
   heli:{active:heliActive,state:(typeof heliState!=='undefined'?heliState:null),x:heliX},
   stairs:(typeof stairs!=='undefined'?stairs.map(s=>({from:s.from,to:s.to,side:s.side,lowerX:s.lowerX,upperX:s.upperX})):[]),

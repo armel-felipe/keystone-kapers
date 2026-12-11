@@ -1139,3 +1139,144 @@ test('T17: embarque concluído → exatamente uma perda de vida, sem captura pos
   expect(r.livesEnd).toBe(3);        // sem captura posterior / sem dupla penalidade
   expect(errors).toEqual([]);
 });
+
+/* ============ Tarefa 5.1: obstáculos — contrato comum + geometria/física unificadas (SPEC §9) ============ */
+/* T20 (curva de dificuldade / fase 30) é da Task 5.2 — escopo explícito do ruling. Aqui só T18/T19. */
+
+test('T18: carrinho aproxima-se em ambos os sentidos → salto possível; sem reversão injusta junto ao personagem', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    // Cenário: policial corre DE ENCONTRO ao carrinho que se aproxima e salta por cima.
+    // (Com JUMP_V=470/G=2000 e carrinho a 75 u/s, o salto só limpa um carrinho frontal se o
+    //  policial fechar relativo correndo — §9.5: frente 82u úteis vs 34u no mesmo sentido.)
+    function scenario(side){ // side=-1: carrinho nasce à esquerda; +1: à direita
+      T.reset(); T.seed(202); T.freeze(true); T.setTime(50); T.setLives(4);
+      T.clearObstaclesProbe();
+      const px0=960;                      // policial começa no centro (longe das extremidades)
+      T.placePlayer(px0,0);
+      // Carrinho nasce 300u do policial com direção INICIAL para o policial (dir=-side):
+      // fluxo de aproximação frontal (§9.2) assume a partir de 240u.
+      T.spawnObstacleProbe('cart',0,px0+side*300,{dir:-side});
+      // Policial corre em direção FIXA (para o carrinho) e salta por cima quando próximo.
+      // Direção fixa evita oscilação pós-ultrapassagem; fecha a velocidade relativa (§9.5).
+      T.setKey('ArrowLeft',side<0); T.setKey('ArrowRight',side>0);
+      let collided=false, reversalNear=false, minDist=1e9, jumped=false;
+      let lastDir=null;
+      for(let i=0;i<300;i++){
+        const s=T.state();
+        const cart=s.obstacles.find(o=>o.type==='cart');
+        if(!cart)break;
+        const pox=s.player.x;                       // posição REAL do policial (ele corre)
+        const dist=Math.abs(cart.x-pox);
+        minDist=Math.min(minDist,dist);
+        if(dist<50&&!jumped){T.pressOnce(' ');jumped=true;} // salta por cima (janela útil §9.5)
+        if(lastDir!==null&&dist<60&&cart.dir!==lastDir)reversalNear=true; // reversão junto ao personagem
+        lastDir=cart.dir;
+        const tBefore=T.state().timeLeft;
+        T.step(0.016);
+        if(tBefore-T.state().timeLeft>1)collided=true; // colisão comum → −9 s (tique natural só 0.016/quadro)
+      }
+      T.setKey('ArrowLeft',false);T.setKey('ArrowRight',false);T.setKey(' ',false);T.freeze(false);
+      return {collided,reversalNear,minDist,jumped};
+    }
+    return {left:scenario(-1),right:scenario(1)};
+  });
+  // O fluxo de aproximação frontal traz o carrinho até o policial nos DOIS sentidos
+  expect(r.left.jumped).toBe(true);  expect(r.left.minDist).toBeLessThan(60);
+  expect(r.right.jumped).toBe(true); expect(r.right.minDist).toBeLessThan(60);
+  // Sem reversão injusta junto ao personagem (o bug `rebatimento perto do elevador` não volta)
+  expect(r.left.reversalNear).toBe(false);
+  expect(r.right.reversalNear).toBe(false);
+  // Salto possível: o policial limpa o carrinho (nenhuma penalidade de −9 s no encontro)
+  expect(r.left.collided).toBe(false);
+  expect(r.right.collided).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('T19: bola alta versus baixa → alta permite agachar em janela útil; baixa exige salto', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    const PX=960;
+    // A) Bola BAIXA: agachar NÃO passa (colide); saltar desvia.
+    function lowBall(){
+      T.reset(); T.seed(303); T.freeze(true); T.setTime(50); T.setLives(4);
+      T.clearObstaclesProbe(); T.placePlayer(PX,0);
+      T.spawnObstacleProbe('ball',0,PX+240,{high:false,dir:-1});
+      // A1) agachado: colide (a bola baixa não oferece janela de agachamento)
+      T.setKey('ArrowDown',true);
+      let crouchHit=false;
+      for(let i=0;i<240;i++){ const tB=T.state().timeLeft; T.step(0.016); if(tB-T.state().timeLeft>1){crouchHit=true;break;} }
+      T.setKey('ArrowDown',false);
+      // A2) pulando: desvia (sem nova penalidade após o reset de contato)
+      T.reset(); T.seed(303); T.freeze(true); T.setTime(50); T.setLives(4);
+      T.clearObstaclesProbe(); T.placePlayer(PX,0);
+      T.spawnObstacleProbe('ball',0,PX+240,{high:false,dir:-1});
+      let jumpHit=false, sawHigh=false;
+      for(let i=0;i<240;i++){
+        const s=T.state(); const b=s.obstacles.find(o=>o.type==='ball');
+        if(b){ const hc=b.pose.hc; if(hc>31)sawHigh=true;
+          // salta quando a bola está próxima (janela para limpar por cima). Disparo a ~16 u: a bola
+          // (70 u/s) chega ~0,23 s depois — pico do salto (470/2000 → ápice 0,235 s, 55 u) limpa a bola.
+          if(Math.abs(b.x-s.player.x)<16)T.pressOnce(' '); }
+        const tB=T.state().timeLeft;
+        T.step(0.016);
+        if(tB-T.state().timeLeft>1){jumpHit=true;break;}
+      }
+      T.freeze(false);
+      return {crouchHit,jumpHit,sawHigh};
+    }
+    // B) Bola ALTA: agachar passa na janela útil (arco sincronizado → ápice no encontro).
+    function highBall(){
+      T.reset(); T.seed(404); T.freeze(true); T.setTime(50); T.setLives(4);
+      T.clearObstaclesProbe(); T.placePlayer(PX,0);
+      T.spawnObstacleProbe('ball',0,PX+240,{high:true,dir:-1});
+      // Sincroniza a fase do arco: ápice (janela de agachamento) no instante do encontro.
+      const b0=T.state().obstacles.find(o=>o.type==='ball');
+      const period=b0.pose.period, speed=b0.speed;
+      const dCross=Math.abs((PX+240)-PX)/speed;
+      const t0=((period/2-dCross)%period+period)%period;
+      // reposiciona a fase: reinjeta a bola com t0 (mesma geometria, fase previsível §9.3)
+      T.clearObstaclesProbe(); T.placePlayer(PX,0);
+      T.spawnObstacleProbe('ball',0,PX+240,{high:true,dir:-1,t:t0});
+      // B1) agachado: passa (nenhuma penalidade) — a base da bola fica acima de 22 u
+      T.setKey('ArrowDown',true);
+      let crouchHit=false, minBase=1e9;
+      for(let i=0;i<240;i++){
+        const s=T.state(); const b=s.obstacles.find(o=>o.type==='ball');
+        // Janela de amostragem ±20 u (0,571 s) — menor que a região "alta" do arco (base>22 dura
+        // 0,786 s por período), garantindo que a amostragem fique inteira dentro da janela útil.
+        if(b&&Math.abs(b.x-s.player.x)<20)minBase=Math.min(minBase,b.pose.hc-9);
+        const tC=T.state().timeLeft;
+        T.step(0.016);
+        if(tC-T.state().timeLeft>1){crouchHit=true;break;}
+      }
+      T.setKey('ArrowDown',false);
+      // B2) em pé: colide (topo em pé 44 u > base da bola) — confirma que a janela é de agachamento
+      T.reset(); T.seed(404); T.freeze(true); T.setTime(50); T.setLives(4);
+      T.clearObstaclesProbe(); T.placePlayer(PX,0);
+      T.spawnObstacleProbe('ball',0,PX+240,{high:true,dir:-1,t:t0});
+      let standHit=false;
+      for(let i=0;i<240;i++){ const tD=T.state().timeLeft; T.step(0.016); if(tD-T.state().timeLeft>1){standHit=true;break;} }
+      T.freeze(false);
+      return {crouchHit,standHit,minBase};
+    }
+    return {low:lowBall(),high:highBall()};
+  });
+  // Bola baixa: agachar colide (exige salto); saltar desvia
+  expect(r.low.crouchHit).toBe(true);
+  expect(r.low.jumpHit).toBe(false);
+  // Bola alta: agachar passa na janela útil; em pé colide (a janela é realmente de agachamento)
+  expect(r.high.crouchHit).toBe(false);
+  expect(r.high.standHit).toBe(true);
+  // A base da bola alta, na passagem, fica acima da hitbox agachada (22 u) — §9.3
+  expect(r.high.minBase).toBeGreaterThan(22);
+  expect(errors).toEqual([]);
+});
