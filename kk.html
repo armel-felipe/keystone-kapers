@@ -42,6 +42,10 @@ const CONFIG={
   AI_FRONT_PERCEPT:200, AI_REAR_PERCEPT:100, AI_EVAL:[0.15,0.30], AI_FLIP_CD:0.45,
   ITEM_BUDGET:4, ITEM_MAX_SIMUL:2, ITEM_INTERVAL:[5,8], ITEM_LIFE:8,
   CART_SPEED0:75, CART_SPEED_MAX:135,
+  /* Helicóptero (Tarefa 4.2 — SPEC §8): tempos da sequência de resgate. A aproximação é a
+     "preparação" que a curva de dificuldade (Fase 5) pode reduzir até um limite seguro — NUNCA
+     eliminando a necessidade de encontro físico (ladrão chega ao ponto de resgate). */
+  HELI_APPROACH:1.5, HELI_BOARDING:0.8, HELI_DEPARTING:0.8, HELI_BOARD_DIST:20,
 };
 /* RNG determinístico (mulberry32) */
 let _rngState = 0x9e3779b9;
@@ -106,6 +110,17 @@ let state='title',level=1,score=0,lives=CONFIG.LIVES_MAX,timeLeft=CONFIG.TIME_MA
 let camX=0;
 let obstacles=[],bonuses=[],heliActive=false,heliT=0,msgTimer=0;
 let heliX=80;
+/* Helicóptero (Tarefa 4.2 — SPEC §8): máquina de estados do resgate.
+   heliState ∈ {INACTIVE,APPROACH,READY,BOARDING,DEPARTING,ESCAPED}.
+   - INACTIVE: fora de cena; o ladrão ainda não chegou à cobertura.
+   - APPROACH: aeronave descendo até a posição de embarque (CONFIG.HELI_APPROACH s). Relógio ativo.
+   - READY: pairando na posição de embarque; o ladrão só embarca ao chegar FISICAMENTE ao ponto.
+   - BOARDING: animação de embarque (CONFIG.HELI_BOARDING s). Captura AINDA é possível.
+   - DEPARTING: decolagem de resolução (CONFIG.HELI_DEPARTING s). Ladrão NÃO capturável; RELÓGIO
+     CONGELADO (freeze de estado de jogo — não é `paused`). Ao concluir → ESCAPED → perda ÚNICA.
+   - ESCAPED: terminal; resolveAttempt('heli') dispara uma única perda de vida e startLevel reseta.
+   heliActive é a bandeira derivada "aeronave em cena" (desenho/minimapa/T2.2f/T2.3d). */
+let heliState='INACTIVE';
 const keys={};
 const player={x:320,floor:0,py:line(0),vy:0,grounded:true,crouch:false,moving:false,mode:'walk',rampX:0,rampFrom:0,rampTo:0,rampT:0,ride:null};
 const thief={x:60,floor:1,py:line(1),mode:'walk',moving:false,dir:1,rampX:0,rampFrom:0,rampTo:0,rampT:0,
@@ -170,6 +185,7 @@ function endGame(){state='gameover';showMsg('',0);
   const t=document.getElementById('title');t.style.display='flex';
   document.querySelector('#title h1').textContent='JOGO ENCERRADO';
   document.querySelector('#title .blink').textContent=`PONTUAÇÃO FINAL: ${score} — ENTER`;
+  heliState='INACTIVE';heliT=0;heliActive=false; // limpa a máquina do helicóptero (sem vazamento p/ gameover)
   level=1;score=0;lives=CONFIG.LIVES_MAX;}
 
 /* ============ ÁUDIO ============ */
@@ -316,17 +332,63 @@ function thiefExitElev(){
     thief.aiState='RUN_TO_STAIRS';thief.elevAuth=false;thief.evalTimer=0; // replaneja ao pisar no piso
   }
 }
-/* Telhado: compromisso (§5/§7) — corre ao helicóptero e não volta. Mantém o gatilho heli existente (4.2 muda). */
+/* Telhado: compromisso (§5/§7) — corre ao PONTO DE RESGATE (heliX) e PARA ao chegar (chegada física).
+   O resgate em si é dirigido pela máquina de estados do helicóptero (updateHeli): o ladrão só embarca
+   quando a aeronave está READY e ele está no ponto de resgate — sem teleporte, sem fuga automática. */
 function thiefRoofStep(dt,speed){
-  thief.aiState=Math.abs(thief.x-heliX)<20?'BOARD_HELI':'RUN_TO_HELI';
-  thief.dir=Math.sign(heliX-thief.x)||1;
-  thief.x=clamp(thief.x+thief.dir*speed*dt,BX0+10,BX1-10);
-  thief.py=line(ROOF);
-  if(state==='playing'){
-    if(!heliActive){heliActive=true;heliT=Math.max(3,7-level*0.5);showMsg('HELIÓPTERO NA COBERTURA!',1.5);}
-    heliT-=dt;
-    if(heliT<=0||Math.abs(thief.x-heliX)<20){heliActive=false;thiefVisible=false;resolveAttempt('heli');}
+  if(heliState==='DEPARTING'||heliState==='ESCAPED'){ thief.aiState='BOARD_HELI'; thief.py=line(ROOF); return; } // já a bordo
+  if(Math.abs(thief.x-heliX)>=CONFIG.HELI_BOARD_DIST){
+    thief.aiState='RUN_TO_HELI';
+    thief.dir=Math.sign(heliX-thief.x)||1;
+    thief.x=clamp(thief.x+thief.dir*speed*dt,BX0+10,BX1-10);
+  } else {
+    thief.aiState='BOARD_HELI'; // chegou ao ponto de resgate; aguarda a aeronave (embarque dirigido por updateHeli)
   }
+  thief.py=line(ROOF);
+}
+/* Máquina de estados do helicóptero (Tarefa 4.2 — SPEC §8): INACTIVE→APPROACH→READY→BOARDING→
+   DEPARTING→ESCAPED. O resgate só é concluído após chegada FÍSICA do ladrão + aeronave pronta +
+   animação de embarque/decolagem. Captura possível até concluir o embarque; após esse instante o
+   ladrão é NÃO capturável (thiefVisible=false ⇒ gate de captura falha) e a sequência termina com
+   PERDA ÚNICA de vida (resolveAttempt('heli')). Relógio ativo até captura/embarque concluído e
+   CONGELADO durante DEPARTING (freeze no stepSim — estado de jogo, não `paused`). */
+function updateHeli(dt){
+  if(state!=='playing')return;
+  const thiefAtRescue=thiefVisible&&thief.floor===ROOF&&Math.abs(thief.x-heliX)<CONFIG.HELI_BOARD_DIST;
+  if(heliState==='INACTIVE'){
+    if(thief.floor===ROOF&&thiefVisible){ // ladrão alcança a cobertura ⇒ aeronave entra em cena
+      heliState='APPROACH'; heliT=CONFIG.HELI_APPROACH; heliActive=true;
+      showMsg('HELIÓPTERO NA COBERTURA!',1.5); beep(660,0.12,'sine',0.04);
+    }
+    return;
+  }
+  if(heliState==='APPROACH'){ // aproximação: aeronave descendo até a posição de embarque
+    heliT-=dt;
+    if(heliT<=0){ heliState='READY'; heliT=0; }
+    return;
+  }
+  if(heliState==='READY'){ // pairando: o ladrão só embarca ao chegar FISICAMENTE ao ponto (SPEC §8)
+    if(thiefAtRescue){
+      heliState='BOARDING'; heliT=CONFIG.HELI_BOARDING;
+      thief.aiState='BOARD_HELI';
+      showMsg('LADRÃO A BORDO!',0.8); beep(880,0.1,'sine',0.04);
+    }
+    return;
+  }
+  if(heliState==='BOARDING'){ // animação de embarque; captura AINDA possível até concluir
+    heliT-=dt;
+    if(heliT<=0){ // embarque concluído ⇒ decolagem. Ladrão não capturável; relógio congela (stepSim)
+      heliState='DEPARTING'; heliT=CONFIG.HELI_DEPARTING;
+      thiefVisible=false; // a bordo: gate de captura (exige thiefVisible) falha ⇒ não capturável
+    }
+    return;
+  }
+  if(heliState==='DEPARTING'){ // decolagem de resolução: relógio congelado, ladrão a bordo
+    heliT-=dt;
+    if(heliT<=0){ heliState='ESCAPED'; resolveAttempt('heli'); } // exatamente uma perda de vida
+    return;
+  }
+  /* ESCAPED: terminal — resolveAttempt('heli') já disparou a perda única; startLevel reseta p/ INACTIVE. */
 }
 function updateThief(dt){
   const speed=phaseProfile(level).thiefSpeed; // fórmula P3 (CONFIG): clamp(THIEF_SPEED0+(L-1)*8, 102, 170)
@@ -569,11 +631,13 @@ function resolveAttempt(kind){
   if(terminalPending) return; // guarda: um único desfecho por tick
   terminalPending=kind;
   if(kind==='capture'){
+    const cx=thief.x,cy=thief.py; // posição da captura ANTES do reset (startLevel reposiciona o ladrão)
     const pts=captureScore(timeLeft,level); addScore(pts); fanfare();
     showMsg(`LADRÃO PEGO! +${pts}`,2);
-    spawnParticles(thief.x,thief.py-18,16,'#f0c020'); flashT=0.1;
-    heliActive=false; thiefVisible=true;
-    level++; startLevel(); // captura pontua, avança fase e reinicia a tentativa com 50 s
+    level++; startLevel(); // captura pontua, avança fase e reinicia a tentativa com 50 s (limpa partículas/flashT/heli)
+    /* ORDEM (spec §12 / ruling 4.2): startLevel() limpa `particles` e `flashT` a cada tentativa, então o
+       burst de captura PRECISA nascer DEPOIS dele (senão é apagado). Usa a posição capturada antes do reset. */
+    spawnParticles(cx,cy-18,16,'#f0c020'); flashT=0.1;
   } else { // time | plane | heli — perda de vida
     lives--; beep(160,0.35,'sawtooth',0.07);
     showMsg((LOSS_REASON[kind]||kind)+'  -1 VIDA',1.8);
@@ -596,7 +660,12 @@ function startLevel(){
      elevador, avaliação imediata (evalTimer=0 ⇒ decide no primeiro tick). */
   thief.aiState='RUN_TO_STAIRS';thief.flipCd=0;thief.evalTimer=0;thief.elevAuth=false;thief.targetX=ELEV_X;thief.targetConn=null;thief.flips=0;
   heliX=upConn(3).lowerX===RAMPS[0]?RAMPS[1]:RAMPS[0]; // helicóptero na extremidade oposta à última escada (3→4)
-  heliActive=false;timeMax=CONFIG.TIME_MAX;timeLeft=timeMax; // tempo FIXO por tentativa (SPEC §3.1)
+  /* Reset COMPLETO dos transitórios da tentativa (spec §12): máquina do helicóptero, partículas, flash.
+     (itemTimer/bônus já via resetItemBudget; colisões via invulnT/contactIds/blinkT acima; passageiros via
+     elev.passengers.length=0 acima.) ORDEM: resolveAttempt('capture') faz o burst de captura DEPOIS daqui. */
+  heliState='INACTIVE';heliT=0;heliActive=false;
+  particles.length=0;flashT=0;
+  timeMax=CONFIG.TIME_MAX;timeLeft=timeMax; // tempo FIXO por tentativa (SPEC §3.1)
   spawnObstacles();
   showMsg(`FASE ${level} — ESCADA ${upConn(1).side==='left'?'ESQUERDA':'DIREITA'}`,1.6);
 }
@@ -928,9 +997,18 @@ function draw(){
     else{ctx.fillStyle='#3cf';ctx.beginPath();ctx.moveTo(b.x,L-20);ctx.lineTo(b.x+8,L-12);ctx.lineTo(b.x,L-4);ctx.lineTo(b.x-8,L-12);ctx.fill();}}
   if(thiefVisible)drawChar(thief.x,thief.py,false,true,thief.moving);
   drawChar(player.x,player.py,player.crouch,false,player.moving);
-  if(heliActive){const hx=heliX,hy=RL-30+Math.sin(performance.now()/300)*3;
-    R(hx-16,hy,32,12,'#222');R(hx-26,hy+4,12,4,'#222');
-    ctx.strokeStyle='#000';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(hx-18,hy-4);ctx.lineTo(hx+18,hy-4);ctx.stroke();}
+  /* Helicóptero (Tarefa 4.2 — SPEC §8): FEEDBACK MÍNIMO por estado (arte 16-bit completa é Fase 6).
+     Posição vertical reflete a máquina de estados: APPROACH desce, READY paira, BOARDING abaixa,
+     DEPARTING sobe (foge). Rotor animado. Sombra/porta/sprite completo: Fase 6 (trackado no relatório). */
+  if(heliActive){const hx=heliX;
+    let hy=RL-30+Math.sin(performance.now()/300)*3;                       // pairando (base)
+    if(heliState==='APPROACH')hy=RL-30-(heliT/CONFIG.HELI_APPROACH)*50;    // descendo até a posição de embarque
+    else if(heliState==='BOARDING')hy=RL-22;                                // mais baixa (embarque)
+    else if(heliState==='DEPARTING')hy=RL-30-(1-heliT/CONFIG.HELI_DEPARTING)*90; // subindo (fuga)
+    R(hx-14,RL-2,28,3,'rgba(0,0,0,.3)');                                     // sombra mínima no telhado
+    R(hx-16,hy,32,12,'#222');R(hx-26,hy+4,12,4,'#222');                        // fuselagem + cauda
+    const rot=Math.sin(performance.now()/40)*18;                                  // rotor animado
+    ctx.strokeStyle='#000';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(hx-16-rot,hy-4);ctx.lineTo(hx+16+rot,hy-4);ctx.stroke();}
   for(const p of particles)R(p.x,p.y,3,3,p.col);
   ctx.restore();
   if(flashT>0){ctx.fillStyle='rgba(255,255,255,.35)';ctx.fillRect(0,0,W,H);}
@@ -958,13 +1036,16 @@ function stepSim(dt){
     updateElev(dt); // pausa congela cabine/portas (T21/3.1)
     if(invulnT>0)invulnT-=dt;
     if(player.moving||thief.moving)animT+=dt;
-    updatePlayer(dt);updateThief(dt);updateObstacles(dt);updateBonuses(dt);updateParticles(dt);
+    updatePlayer(dt);updateThief(dt);updateHeli(dt);updateObstacles(dt);updateBonuses(dt);updateParticles(dt);
     const camTarget=clamp(player.x-W/2,0,WORLD_W-W);
     camX+=(camTarget-camX)*Math.min(1,dt*6);
     /* Ordem de desempate (SPEC §12): tempo zerado/fatal é resolvido ANTES de bônus/captura; captura
        prevalece sobre embarque inconcluso (fase posterior). A guarda terminalPending (resolveAttempt)
-       garante um único desfecho terminal por tick — ela é limpa no fim de stepSim, não dentro dele. */
-    if(state==='playing'&&!paused){timeLeft-=dt;if(timeLeft<=0)resolveAttempt('time');}
+       garante um único desfecho terminal por tick — ela é limpa no fim de stepSim, não dentro dele.
+       Freeze do relógio durante DEPARTING (SPEC §8, Tarefa 4.2): freeze de ESTADO DE JOGO (não `paused`).
+       Se o relógio zerar antes do embarque, falha por TEMPO (pena única via terminalPending); durante a
+       decolagem de resolução o relógio não avança — sem dupla penalidade. */
+    if(state==='playing'&&!paused){ if(heliState!=='DEPARTING'){ timeLeft-=dt; if(timeLeft<=0)resolveAttempt('time'); } }
     checkCollisions();
     if(AC){sirenGain.gain.value=(player.floor===thief.floor&&Math.abs(player.x-thief.x)<200)?0.03:0;
       if(sirenGain.gain.value>0)sirenOsc.frequency.value=420+260*Math.sin(performance.now()/110);}
@@ -1024,7 +1105,8 @@ window.KK.test = {
   setThiefVisible(v){ thiefVisible=!!v; },
   setElevProbe(y){ elev.y=y; }, // semeia a posição contínua da cabine p/ testes de exibição (máquina de estados autônoma: Tarefa 3.1)
 };
-/* Snapshot defensivo: heliState (fase futura) ainda não existe — ler com guarda.
+/* Snapshot defensivo (Tarefa 4.2): `heliState` agora EXISTE (máquina de estados da Tarefa 4.2) —
+   exposto em heli.state. A guarda `typeof` fica como proteção barata contra refactors futuros.
    `stairs` (Tarefa 2.1) já é fonte única de geometria: exposto diretamente.
    `elev` (Tarefa 3.1): máquina de estados real — phase ∈ MOVING/OPENING/OPEN/CLOSING;
    `passengers` = roster a bordo (referências aos personagens, com y contínuo e floor do último piso atingido). */

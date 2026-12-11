@@ -1030,3 +1030,112 @@ test('T14: policial não bloqueia rota ⇒ ladrão prioriza escadas; elevador n�
   expect(r.maxFloor).toBeGreaterThanOrEqual(1);                   // subiu as escadas (piso 0→1)
   expect(errors).toEqual([]);
 });
+
+/* ============ Tarefa 4.2: helicóptero — estados e conclusão da perseguição (SPEC §8) ============ */
+/* Máquina de estados do helicóptero: INACTIVE→APPROACH→READY→BOARDING→DEPARTING→ESCAPED.
+   Resgate só após chegada física do ladrão + aeronave pronta + animação de embarque/decolagem.
+   Seam de teste: snapshot().heli.state expõe heliState (T15/T16/T17). */
+
+test('T15: ladrão chega ao telhado longe do helicóptero → NÃO perde vida', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    // ORDEM: setLevel ANTES de setTime (setLevel→startLevel reseta timeLeft p/ 50) e clearObstacles
+    // DEPOIS de setLevel (startLevel→spawnObstacles repopula). Sem obstáculos o teste foca no heli.
+    T.reset(); T.seed(7); T.freeze(true); T.setLives(4);
+    T.setLevel(1); T.clearObstaclesProbe(); T.setTime(50);
+    const hx=T.state().heli.x; // heliX: extremidade oposta à última escada (3→4)
+    // Ladrão no telhado, LONGE do helicóptero (extremidade oposta). Policial longe (piso 0) — sem captura.
+    T.placeThief(hx<960?1840:80, 4);
+    T.placePlayer(960, 0);
+    const x0=T.state().thief.x;
+    let sawApproach=false, sawReady=false, sawBoarding=false;
+    // 8 s de sim (> heliT antigo de 6,5 s): a chegada ao telhado e a expiração de timer NÃO custam vida.
+    for(let i=0;i<500;i++){ T.step(0.016);
+      const s=T.state();
+      if(s.heli.state==='APPROACH')sawApproach=true;
+      if(s.heli.state==='READY')sawReady=true;
+      if(s.heli.state==='BOARDING')sawBoarding=true;
+    }
+    const s=T.state();
+    T.freeze(false);
+    return {lives:s.lives, sawApproach, sawReady, sawBoarding, thiefFloor:s.thief.floor,
+            thiefX:s.thief.x, x0, heliState:s.heli.state, timeLeft:s.timeLeft};
+  });
+  expect(r.lives).toBe(4);                    // NÃO perde vida por chegar ao telhado nem por timer (bug central corrigido)
+  expect(r.sawApproach).toBe(true);            // helicóptero entrou em APPROACH (máquina de estados viva)
+  expect(r.sawReady).toBe(true);                // máquina progrediu APPROACH→READY (aeronave pronta, sem fuga automática)
+  expect(r.sawBoarding).toBe(false);            // ladrão LONGE nunca embarca em 8 s (sem encontro físico ⇒ sem resgate)
+  expect(r.thiefFloor).toBe(4);                // ladrão segue no telhado (sem fuga/resolução indevida)
+  expect(r.thiefX).toBeLessThan(r.x0);         // ladrão corre em direção ao ponto de resgate (heliX)
+  expect(errors).toEqual([]);
+});
+
+test('T16: capturar antes de concluir embarque → pontua, avança fase, sem perda', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    // ORDEM: setLevel ANTES de setTime (setLevel→startLevel reseta timeLeft); clearObstacles DEPOIS.
+    T.reset(); T.seed(7); T.freeze(true); T.setLives(4);
+    T.setLevel(1); T.clearObstaclesProbe(); T.setTime(30);
+    const hx=T.state().heli.x;
+    T.placeThief(hx, 4);   // ladrão no ponto de resgate (telhado)
+    T.placePlayer(960, 0); // policial longe (piso 0) — sem captura interferindo
+    // dirigir até BOARDING (APPROACH 1,5 s → READY → ladrão no ponto ⇒ BOARDING)
+    let g=0; while(T.state().heli.state!=='BOARDING' && g++<400) T.step(0.016);
+    const boarding=T.state().heli.state;
+    // capturar DURANTE BOARDING (antes de concluir): policial no telhado, ao lado do ladrão
+    T.placePlayer(hx, 4);
+    T.step(0.016);
+    const s=T.state();
+    T.freeze(false);
+    return {boarding, score:s.score, level:s.level, lives:s.lives, state:s.state, heliState:s.heli.state, t:s.timeLeft};
+  });
+  expect(r.boarding).toBe('BOARDING');         // pré-condição: sequência de embarque em curso
+  expect(r.score).toBeGreaterThan(0);           // captura pontua (captureScore)
+  expect(r.level).toBe(2);                      // captura avança fase
+  expect(r.lives).toBe(4);                      // captura NÃO custa vida (sem perda, sem fuga)
+  expect(r.state).toBe('playing');               // jogo segue (nova tentativa)
+  expect(errors).toEqual([]);
+});
+
+test('T17: embarque concluído → exatamente uma perda de vida, sem captura posterior', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    // ORDEM: setLevel ANTES de setTime (setLevel→startLevel reseta timeLeft); clearObstacles DEPOIS
+    // (sem obstáculos, nenhum applyHit(-9s) During DEPARTING não fere a asserção de freeze).
+    T.reset(); T.seed(7); T.freeze(true); T.setLives(4);
+    T.setLevel(1); T.clearObstaclesProbe(); T.setTime(50);
+    const hx=T.state().heli.x;
+    T.placeThief(hx, 4);   // ladrão no ponto de resgate (telhado)
+    T.placePlayer(960, 0); // policial longe (piso 0) — sem captura interferindo
+    // dirigir até DEPARTING (APPROACH → READY → BOARDING concluído ⇒ DEPARTING)
+    let g=0; while(T.state().heli.state!=='DEPARTING' && g++<400) T.step(0.016);
+    // relógio CONGELADO durante DEPARTING (SPEC §8): amostrar timeLeft ao longo da decolagem
+    const times=[T.state().timeLeft];
+    for(let i=0;i<30;i++){ T.step(0.016); times.push(T.state().timeLeft); }
+    const frozen=new Set(times.map(t=>Math.round(t*1000))).size===1;
+    // dirigir até o escape resolver (exatamente uma perda de vida)
+    g=0; while(T.state().lives===4 && g++<400) T.step(0.016);
+    const livesAfter=T.state().lives;
+    // sem dupla penalidade: 1 s a mais não perde vida adicional
+    for(let i=0;i<60;i++) T.step(0.016);
+    const livesEnd=T.state().lives;
+    T.freeze(false);
+    return {frozen, livesAfter, livesEnd};
+  });
+  expect(r.frozen).toBe(true);       // relógio congelado durante DEPARTING (freeze de estado de jogo, não pausa)
+  expect(r.livesAfter).toBe(3);      // exatamente uma perda de vida
+  expect(r.livesEnd).toBe(3);        // sem captura posterior / sem dupla penalidade
+  expect(errors).toEqual([]);
+});
