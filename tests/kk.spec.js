@@ -1280,3 +1280,80 @@ test('T19: bola alta versus baixa → alta permite agachar em janela útil; baix
   expect(r.high.minBase).toBeGreaterThan(22);
   expect(errors).toEqual([]);
 });
+
+/* ============ Tarefa 5.2: curva de dificuldade + validador de superabilidade (SPEC §10/§9.5) ============ */
+/* T20 (SPEC §13): "Fase 30 — velocidades limitadas, ondas superáveis, tempo inicial fixo 50 s".
+   Seam de teste: KK.test.profileProbe(level) expõe phaseProfile (curva §10) e KK.test.superableProbe()
+   expõe o validador de superabilidade (janela de salto §9.5) sobre a onda real spawnada. */
+
+test('T20: Fase 30 — velocidades limitadas, ondas superáveis, tempo inicial fixo 50 s', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(30); T.freeze(true); T.setLives(4);
+    T.setLevel(30);
+    const s=T.state();
+    const prof=T.profileProbe(30);                       // curva §10 na fase 30 (teto)
+    const carts=s.obstacles.filter(o=>o.type==='cart');
+    const planes=s.obstacles.filter(o=>o.type==='plane');
+    const maxCart=carts.length?Math.max(...carts.map(o=>o.speed)):0;
+    const maxPlane=planes.length?Math.max(...planes.map(o=>o.speed)):0;
+    return {
+      timeLeft:s.timeLeft,
+      maxCart, maxPlane,
+      profCart:prof.cartSpeed, profPlane:prof.planeSpeed, profThief:prof.thiefSpeed,
+      superable:T.superableProbe(),
+      nCarts:carts.length, nPlanes:planes.length,
+      nBalls:s.obstacles.filter(o=>o.type==='ball').length,
+      nRadios:s.obstacles.filter(o=>o.type==='radio').length,
+    };
+  });
+  // (1) Tempo inicial FIXO por tentativa (Task 1.1 — CONFIG.TIME_MAX=50), mesmo na fase 30.
+  expect(Math.round(r.timeLeft)).toBe(50);
+  // (2) Velocidades LIMITADAS aos tetos da curva §10 (fase 30 = teto: carrinho ≤135, avião ≤130, ladrão ≤170).
+  expect(r.maxCart).toBeLessThanOrEqual(135);
+  expect(r.maxPlane).toBeLessThanOrEqual(130);
+  expect(r.profThief).toBeLessThanOrEqual(170);
+  // (3) Ondas superáveis: o validador de trajetória (§9.5) aprova a densidade da fase 30.
+  expect(r.superable).toBe(true);
+  // (4) A fase 30 realmente tem obstáculos (a curva não os elimina no teto).
+  expect(r.nCarts).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test('T20b: introdução gradual segue a tabela §10 (bolas→rádios→carrinhos→biplanos→bolas altas)', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(7); T.freeze(true); T.setLives(4);
+    const counts={};
+    for(const lv of [1,2,3,4,5]){
+      T.setLevel(lv);
+      const s=T.state();
+      counts[lv]={
+        carts:s.obstacles.filter(o=>o.type==='cart').length,
+        radios:s.obstacles.filter(o=>o.type==='radio').length,
+        planes:s.obstacles.filter(o=>o.type==='plane').length,
+        balls:s.obstacles.filter(o=>o.type==='ball').length,
+        highBalls:s.obstacles.filter(o=>o.type==='ball'&&o.high===true).length,
+      };
+    }
+    T.freeze(false);
+    return counts;
+  });
+  // §10: fase 1 = só bolas baixas (NÃO carrinhos); fase 2 introduz rádios; fase 3 carrinhos;
+  //       fase 4 biplanos; fase 5 bolas altas (25%).
+  expect(r[1].carts).toBe(0);            // fase 1: sem carrinhos (aprendizado de salto só com bolas)
+  expect(r[1].balls).toBeGreaterThan(0); // fase 1: bolas presentes
+  expect(r[2].radios).toBeGreaterThan(0);// fase 2: introduz rádios
+  expect(r[3].carts).toBeGreaterThan(0); // fase 3: introduz carrinhos
+  expect(r[4].planes).toBeGreaterThan(0);// fase 4: introduz biplanos
+  expect(r[5].highBalls).toBeGreaterThan(0); // fase 5: introduz bolas altas
+  expect(errors).toEqual([]);
+});

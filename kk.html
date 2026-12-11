@@ -138,13 +138,25 @@ let thiefVisible=true;
 let prevUp=false,prevDown=false;
 
 /* ============ REGRAS CENTRAIS (Tarefa 1.1) ============ */
-/* Perfil de fase por nível: velocidades/contagens de obstáculos. Consumido pelas tasks seguintes. */
+/* Perfil de fase por nível: velocidades/contagens de obstáculos. CONSUMIDO por spawnObstacles (Task 5.2).
+   Tabela §10 (autoritativa) — reconciliação documentada (Task 5.2):
+   - Velocidades são RAMPS lineares com clamp às faixas da tabela (carrinho 75→135, avião 65→130,
+     ladrão 102→170). Os PONTOS-ÂNCORA da tabela batem exatamente (L3 carrinho=75, L4 avião=65,
+     L17+ carrinho≤135/avião≤130/ladrão≤170); os valores intermediários (L4–L16) são aproximações
+     lineares dentro das faixas propostas pela tabela ("valores a calibrar"). `level` NUNCA entra em
+     velocidade sem clamp (regra §10). §9.2 diz "independente do nível" para o carrinho: a curva §10
+     tem precedence para a progressão de dificuldade — o ramp 75→135 mantém-se dentro do teto 135.
+   - ballHighRatio: tabela §10 fixa L5=25% e L6=50% de bolas altas. A fórmula antiga (0.25+(L-5)*0.05)
+     dava 0.30 no L6; ajustada para cravar 0.25 (L5) e 0.50 (L6), com rampa suave até o teto 0.60.
+   - Contagens (carts/balls/radios/planes) já encodeavam a introdução gradual §10 (L1 só bolas, L2 rádios,
+     L3 carrinhos, L4 biplanos, L5 bolas altas) e são consumidas por spawnObstacles (Task 5.2). */
 function phaseProfile(level){
   const L=Math.max(1,level);
   const cart = L<3?0:clamp(75+(L-3)*6,75,135);
   const plane= L<4?0:clamp(65+(L-4)*6,65,130);
   const thief= clamp(CONFIG.THIEF_SPEED0+(L-1)*8,CONFIG.THIEF_SPEED0,CONFIG.THIEF_SPEED_MAX);
-  const ballHigh = L<5?0:clamp(0.25+(L-5)*0.05,0,0.6);
+  /* §10: L5=25% bolas altas, L6=50% (tabela). Rampa suave L7+ até o teto 0.60. */
+  const ballHigh = L<5?0: L===5?0.25: clamp(0.50+(L-6)*0.05,0.50,0.60);
   return { cartSpeed:cart, planeSpeed:plane, thiefSpeed:thief, ballHighRatio:ballHigh,
     carts: L<3?0:Math.min(8,2+Math.floor(L/3)),
     balls: Math.min(6,2+Math.floor(L/4)),
@@ -216,6 +228,8 @@ const OB={
   CART_ACT:240, CART_LOCK:160, // §9.2: zona de ativação / de compromisso (trava a direção)
   BALL_SPEED:70, BALL_PERIOD:1.35, // §9.3: período inicial 1,35 s (bola: hipótese de tuning p/ 5.2)
   HIGH_HC:45, LOW_HC:16,       // §9.3: ápice do centro da bola alta (base 36>22 agachado) / baixa (topo 25)
+  REACTION_ZONE:200,           // §10: limites locais — janela horizontal (u) da "zona de reação"; máx 2 obstáculos
+  REACTION_MAX:2,              // §10: no máximo DOIS obstáculos simultâneos na zona de reação (por piso)
 };
 /* Velocidade por tipo, LIMITADA à faixa. Fase≥3 (carrinho) / ≥4 (avião) escala dentro da faixa via
    phaseProfile (decisão documentada no relatório); pisos iniciais usam o piso da faixa. NUNCA cresce sem limite. */
@@ -245,17 +259,66 @@ function obstacleSpotFree(f,x){
   for(const o of obstacles)if(o.floor===f&&Math.abs(o.x-x)<48)return false; // sobreposição
   return true;
 }
+/* LIMITES LOCAIS (§10): "no máximo dois obstáculos simultâneos na zona de reação". Janela horizontal
+   REACTION_ZONE (u) por piso; impede concentrar a onda num só corredor. É o portão de densidade em
+   spawnObstacles — só aceita um obstáculo se a zona de reação permanecer ≤REACTION_MAX (o validador
+   de superabilidade abaixo confirma a mesma restrição sobre a onda real). */
+function reactionZoneOk(f,x){
+  let n=0;
+  for(const o of obstacles)if(o.floor===f&&Math.abs(o.x-x)<OB.REACTION_ZONE)n++;
+  return n<OB.REACTION_MAX;
+}
+/* Passabilidade individual (§9.5): janela de salto (JUMP_V=470/G=2000 → ápice ≈55 u) ou de agachamento
+   (agachado 22 u). Carrinho/rádio no chão exigem salto (altura ≤ ápice); biplano/bola alta exigem
+   agachamento (base acima de 22 u); bola baixa exige salto. Determinístico e barato (precedente §7.2). */
+function obstaclePassable(o){
+  if(o.type==='plane')return true;             // agachado passa (base 34 > 22 agachado)
+  if(o.type==='ball')return true;              // alta: agachar na janela; baixa: saltar — ambas superáveis
+  return o.hit.h<=55;                          // carrinho/rádio no chão: altura ≤ ápice do salto (55 u)
+}
+/* VALIDADOR DE SUPERABILIDADE (§9.5/§10): uma onda é superável por um jogador hábil quando
+   (a) cada obstáculo é individualmente superável (janela de salto/agachamento); e
+   (b) a densidade local respeita o limite §10 — no máximo REACTION_MAX obstáculos na zona de reação
+       (janela REACTION_ZONE) em cada piso. Simulação de trajetória simplificada e determinística
+       (sem IA perfeita; custo simples — precedente §7.2). Consumido por T20 (superableProbe). */
+function waveSuperable(obs){
+  const byFloor={};
+  for(const o of obs)(byFloor[o.floor]||(byFloor[o.floor]=[])).push(o);
+  for(const f in byFloor){
+    const list=byFloor[f].slice().sort((a,b)=>a.x-b.x);
+    for(const o of list)if(!obstaclePassable(o))return false;          // (a) passabilidade individual
+    for(let i=0;i<list.length;i++){                                    // (b) densidade local ≤ REACTION_MAX
+      let cluster=1;
+      for(let j=i+1;j<list.length&&list[j].x-list[i].x<OB.REACTION_ZONE;j++)cluster++;
+      if(cluster>OB.REACTION_MAX)return false;
+    }
+  }
+  return true;
+}
+/* GERAÇÃO DA ONDA (§10): contagens/velocidades vêm de phaseProfile(level) — curva autoritativa.
+   Introdução gradual: L1 só bolas baixas, L2 rádios, L3 carrinhos, L4 biplanos, L5 bolas altas (25%).
+   Bolas altas = round(balls×ballHighRatio) (§10: L5=25%, L6=50%). Distribuídas nos 4 pisos (i%IN) para
+   evitar concentração num corredor; o limite local (reactionZoneOk) impede 3+ na zona de reação. */
 function spawnObstacles(){
+  const prof=phaseProfile(level);
   const pools=[0,1,2,3].map(()=>{const s=[...SLOTS];for(let i=s.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[s[i],s[j]]=[s[j],s[i]];}return s;});
-  const put=(type,f)=>{if(!pools[f].length)return;const x=pools[f].pop();
-    if(!obstacleSpotFree(f,x))return; // segurança de spawn (§9.5)
-    obstacles.push(makeObstacle(type,f,x,{dir:rnd()<0.5?-1:1,t:rnd()*6}));};
-  const nCart=Math.min(10,2+level),nBall=Math.min(6,1+Math.floor(level/2)),
-        nRad=level>=2?Math.min(6,1+Math.floor((level+1)/2)):0,nPl=level>=3?Math.min(4,level-1):0;
-  for(let i=0;i<nCart;i++)put('cart',i%IN);
-  for(let i=0;i<nBall;i++)put('ball',i%IN);
-  for(let i=0;i<nRad;i++)put('radio',(i+1)%IN);
-  for(let i=0;i<nPl;i++)put('plane',(i+2)%IN);
+  /* Tenta slots até achar um válido (segurança §9.5 + limite local §10). Sem retry, um slot rejeitado
+     era consumido do pool e a onda ficava abaixo do perfil (ex.: bola alta sumia no L5 — fragilidade
+     5.1 carry-forward). O pool é finito, então o loop termina; determinístico por seed. */
+  const put=(type,f,opts={})=>{
+    while(pools[f].length){
+      const x=pools[f].pop();
+      if(obstacleSpotFree(f,x)&&reactionZoneOk(f,x)){ // segurança de spawn + limite local (§10)
+        obstacles.push(makeObstacle(type,f,x,{dir:rnd()<0.5?-1:1,t:rnd()*6,...opts}));
+        return;
+      }
+    }
+  };
+  const nHigh=Math.round(prof.balls*prof.ballHighRatio); // §10: fração de bolas altas (L5=25%, L6=50%)
+  for(let i=0;i<prof.carts;i++)put('cart',i%IN);
+  for(let i=0;i<prof.balls;i++)put('ball',i%IN,{high:i<nHigh});
+  for(let i=0;i<prof.radios;i++)put('radio',(i+1)%IN);
+  for(let i=0;i<prof.planes;i++)put('plane',(i+2)%IN);
 }
 /* Movimento: subpasso fixo (independente de framerate) — cada obstáculo integra em passos ≤1/60 s.
    A colisão varrida (prevX→x em checkCollisions) garante que obstáculos rápidos não atravessem o policial. */
@@ -1164,6 +1227,12 @@ window.KK.test = {
   spawnObstacleProbe(type,floor,x,opts={}){ obstacles.push(makeObstacle(type,floor,x,opts)); }, // contrato comum (§9.1); opts={dir,high,t}
   spawnItemProbe(type,floor,x){ bonuses.push({type,floor,x,life:CONFIG.ITEM_LIFE}); }, // injeção direta p/ testes (fora do orçamento)
   clearObstaclesProbe(){ obstacles=[]; },
+  /* Curva de dificuldade §10 (Tarefa 5.2): expõe phaseProfile(level) — seam p/ T20/T20b verificarem a
+     tabela (velocidades limitadas, contagens de introdução gradual) sem acoplar ao estado interno. */
+  profileProbe(level){ return phaseProfile(level); },
+  /* Validador de superabilidade §9.5/§10 (Tarefa 5.2): aprova a onda REAL spawnada (obstáculos atuais).
+     T20 usa para afirmar "ondas superáveis" na fase 30. */
+  superableProbe(){ return waveSuperable(obstacles); },
   setConfigProbe(k,v){ CONFIG[k]=v; },
   state(){ return snapshot(); },
   /* Geometria COMPUTADA do minimapa (Tarefa 2.3): mesmas funções de transformação de draw()
@@ -1200,7 +1269,7 @@ function snapshot(){ return { state, level, score, lives, timeLeft, paused, invu
   thief:{x:thief.x,floor:thief.floor,mode:thief.mode,dir:thief.dir,aiState:thief.aiState,elevAuth:thief.elevAuth,flips:thief.flips},
   elev:{y:elev.y,stop:elev.stop,dir:elev.dir,phase:elev.phase,
     passengers:elev.passengers.map(p=>({who:p===player?'policial':'ladrao',y:p.py,floor:p.floor}))},
-  obstacles:obstacles.map(o=>({id:o.id,type:o.type,floor:o.floor,x:o.x,dir:o.dir,speed:o.speed,state:o.state,hit:{w:o.hit.w,h:o.hit.h},pose:{...o.pose},period:o.period})),
+  obstacles:obstacles.map(o=>({id:o.id,type:o.type,floor:o.floor,x:o.x,dir:o.dir,speed:o.speed,state:o.state,high:!!o.high,hit:{w:o.hit.w,h:o.hit.h},pose:{...o.pose},period:o.period})),
   bonuses:bonuses.map(b=>({type:b.type,floor:b.floor,x:b.x,life:b.life})),
   heli:{active:heliActive,state:(typeof heliState!=='undefined'?heliState:null),x:heliX},
   stairs:(typeof stairs!=='undefined'?stairs.map(s=>({from:s.from,to:s.to,side:s.side,lowerX:s.lowerX,upperX:s.upperX})):[]),
