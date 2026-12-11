@@ -948,3 +948,85 @@ test('T3.2b: ↓ sai somente durante OPEN; sem reembarque involuntário (exige n
   expect(r.reboardMode).toBe('ride'); expect(r.reboardPass).toBe(1);    // nova ação ↑ reembarca
   expect(errors).toEqual([]);
 });
+
+/* ============ Tarefa 4.1: IA do ladrão — máquina de estados + grafo de rota (SPEC §7) ============ */
+/* Seam de teste: snapshot().thief expõe aiState/elevAuth/flips (máquina de estados observável).
+   T13/T14 (SPEC §13) exercitam os cenários de aceite §7.2 com geometria real da fase 1 (ímpar):
+   o piso 0 tem entrada de escada SOMENTE à esquerda (x=80, conexão 0→1); a extremidade direita
+   (x=1840) NÃO tem escada no piso 0 — é o "lado de fuga sem escada" que autoriza o elevador. */
+
+const THIEF_VALID_STATES=['RUN_TO_STAIRS','EVADE','RUN_TO_ELEVATOR','WAIT_ELEVATOR','RIDE_ELEVATOR','ON_STAIRS','RUN_TO_HELI','BOARD_HELI'];
+const THIEF_ELEV_STATES=['RUN_TO_ELEVATOR','WAIT_ELEVATOR','RIDE_ELEVATOR'];
+
+test('T13: policial bloqueia + sem escada no lado de fuga ⇒ inversão, elevador autorizado e embarque', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate((VALID)=>{
+    const T=window.KK.test;
+    const ELEV=['RUN_TO_ELEVATOR','WAIT_ELEVATOR','RIDE_ELEVATOR'];
+    T.reset(); T.seed(11); T.freeze(true); T.setTime(60); T.setLives(4);
+    T.clearObstaclesProbe(); T.setLevel(1);
+    // Fase 1 (ímpar): piso 0 tem escada só à esquerda (x=80). Direita (1840) SEM escada no piso 0.
+    // Ladrão no piso 0 (x=940) encara a escada esquerda; policial no piso 0 (x=800) fica À FRENTE
+    // quando o ladrão vira para a escada ⇒ inversão para a direita ⇒ lado de fuga (direita) sem escada
+    // ⇒ elevador autorizado (latch) ⇒ ladrão caminha até ELEV_X=960 e embarca (cabine piso 0, OPEN).
+    T.placeThief(940,0);
+    T.placePlayer(800,0);
+    let sawAuth=false,maxFlips=0,sawRide=false,sawElevState=false; const invalid=new Set();
+    for(let i=0;i<500;i++){ // 25 s de sim: cobre o ciclo do elevador voltando ao piso 0 (~10.1 s)
+      T.step(0.05);
+      const s=T.state();
+      if(s.thief.elevAuth)sawAuth=true;
+      if(typeof s.thief.flips==='number')maxFlips=Math.max(maxFlips,s.thief.flips);
+      if(s.thief.mode==='ride'||s.thief.aiState==='RIDE_ELEVATOR')sawRide=true;
+      if(ELEV.includes(s.thief.aiState))sawElevState=true;
+      if(typeof s.thief.aiState==='string'&&!VALID.includes(s.thief.aiState))invalid.add(s.thief.aiState);
+    }
+    T.freeze(false);
+    return {sawAuth,maxFlips,sawRide,sawElevState,invalid:[...invalid]};
+  },THIEF_VALID_STATES);
+  expect(r.invalid).toEqual([]);                        // apenas estados válidos da máquina (SPEC §7.1)
+  expect(r.sawAuth).toBe(true);                          // elevador autorizado (condição necessária §7.2.3)
+  expect(r.maxFlips).toBeGreaterThanOrEqual(1);            // inversão voluntária ocorreu (policial à frente)
+  expect(r.sawElevState).toBe(true);                      // entrou em estado de elevador
+  expect(r.sawRide).toBe(true);                            // embarcou no elevador (nunca teletransportou)
+  expect(errors).toEqual([]);
+});
+
+test('T14: policial não bloqueia rota ⇒ ladrão prioriza escadas; elevador não autorizado', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate((VALID)=>{
+    const T=window.KK.test;
+    const ELEV=['RUN_TO_ELEVATOR','WAIT_ELEVATOR','RIDE_ELEVATOR'];
+    T.reset(); T.seed(13); T.freeze(true); T.setTime(60); T.setLives(4);
+    T.clearObstaclesProbe(); T.setLevel(1);
+    // Ladrão no piso 0 (x=200) perto da escada esquerda; policial LONGE (x=1500, piso 0) — fora da
+    // percepção frontal (200u) e traseira (100u). Sem ameaça ⇒ ladrão sobe as escadas; elevador nunca
+    // autorizado; aiState nunca entra em estado de elevador.
+    T.placeThief(200,0);
+    T.placePlayer(1500,0);
+    const seen=new Set(); let sawAuth=false,sawElevState=false,maxFloor=0; const invalid=new Set();
+    for(let i=0;i<200;i++){ // 10 s: ladrão sobe 0→1 (e segue); não alcança o telhado
+      T.step(0.05);
+      const s=T.state();
+      if(typeof s.thief.aiState==='string')seen.add(s.thief.aiState);
+      if(s.thief.elevAuth)sawAuth=true;
+      if(ELEV.includes(s.thief.aiState))sawElevState=true;
+      if(typeof s.thief.aiState==='string'&&!VALID.includes(s.thief.aiState))invalid.add(s.thief.aiState);
+      maxFloor=Math.max(maxFloor,s.thief.floor);
+    }
+    T.freeze(false);
+    return {seen:[...seen],sawAuth,sawElevState,maxFloor,invalid:[...invalid]};
+  },THIEF_VALID_STATES);
+  expect(r.invalid).toEqual([]);                            // apenas estados válidos (RED: aiState indefinido)
+  expect(r.seen).toContain('RUN_TO_STAIRS');                  // priorizou as escadas
+  expect(r.sawAuth).toBe(false);                               // elevador NUNCA autorizado
+  expect(r.sawElevState).toBe(false);                           // nunca entrou em estado de elevador
+  expect(r.maxFloor).toBeGreaterThanOrEqual(1);                   // subiu as escadas (piso 0→1)
+  expect(errors).toEqual([]);
+});

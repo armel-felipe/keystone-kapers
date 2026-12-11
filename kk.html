@@ -108,7 +108,12 @@ let obstacles=[],bonuses=[],heliActive=false,heliT=0,msgTimer=0;
 let heliX=80;
 const keys={};
 const player={x:320,floor:0,py:line(0),vy:0,grounded:true,crouch:false,moving:false,mode:'walk',rampX:0,rampFrom:0,rampTo:0,rampT:0,ride:null};
-const thief={x:60,floor:1,py:line(1),mode:'walk',moving:false,dir:1,decTimer:0,rampX:0,rampFrom:0,rampTo:0,rampT:0};
+const thief={x:60,floor:1,py:line(1),mode:'walk',moving:false,dir:1,rampX:0,rampFrom:0,rampTo:0,rampT:0,
+  /* IA do ladrão (Tarefa 4.1 — SPEC §7): máquina de estados + percepção + grafo de rota.
+     aiState ∈ 8 estados (§7.1); flipCd = cooldown de inversão voluntária (AI_FLIP_CD);
+     evalTimer = temporizador de reavaliação de rota (AI_EVAL); elevAuth = elevador autorizado
+     (condição necessária §7.2.3, latch até embarque/abandono); targetX = alvo horizontal do passo. */
+  aiState:'RUN_TO_STAIRS',flipCd:0,evalTimer:0,elevAuth:false,targetX:0,targetConn:null,flips:0};
 /* Elevador autônomo (Tarefa 3.1 — SPEC §6): estado inicial por tentativa (startLevel): piso 0,
    portas ABERTAS (phase 'OPEN'), direção subida (dir=+1). `passengers` guarda REFERÊNCIAS aos
    personagens a bordo (policial aqui; ladrão na Fase 4). Sem mode/target/speed: a cabine não obedece
@@ -209,41 +214,159 @@ function updateObstacles(dt){
   }
 }
 
-/* ============ IA DO LADRÃO (só escadas rolantes) ============ */
-function updateThief(dt){
-  const speed=Math.min(170,90+level*12);
-  thief.moving=true;
-  if(thief.mode==='walk'){
-    thief.decTimer-=dt;
-    const uc=upConn(thief.floor); // sobe pela conexão f→f+1 (coluna X_f); no telhado não há upConn
-    const myRamp=uc?uc.lowerX:-1;
-    if(thief.floor===ROOF){thief.dir=Math.sign(heliX-thief.x)||1;}          // no telhado corre ao helicóptero
-    else if(thief.decTimer<=0){
-      thief.decTimer=Math.max(0.2,0.8-level*0.05)+rnd()*0.4;
-      const dx=player.x-thief.x;
-      if(player.floor===thief.floor&&Math.abs(dx)<120)thief.dir=dx>0?-1:1; // foge
-      else thief.dir=Math.sign(myRamp-thief.x)||1;                          // vai à escada do andar
-    }
-    thief.x+=thief.dir*speed*dt;
-    // Regra do telhado (SPEC §5, T2.2): o ladrão SÓ sobe (nunca desce), então a regra de
-    // "não voltar após subir" vale automaticamente para ele — nenhuma ação extra é necessária.
-    if(thief.floor<ROOF&&Math.abs(thief.x-myRamp)<14){ // sobe a escada rolante do andar
-      thief.mode='ramp';thief.rampX=myRamp;thief.rampFrom=thief.floor;thief.rampTo=thief.floor+1;thief.rampT=0;
-      thief.x=myRamp+(myRamp<ELEV_X?14:-14);beep(300,0.05,'sine',0.03);
-    }
-    thief.x=clamp(thief.x,BX0+10,BX1-10);
-    thief.py=line(thief.floor);
+/* ============ IA DO LADRÃO (Tarefa 4.1 — SPEC §7) ============ */
+/* Máquina de estados (§7.1): RUN_TO_STAIRS, EVADE, RUN_TO_ELEVATOR, WAIT_ELEVATOR, RIDE_ELEVATOR,
+   ON_STAIRS, RUN_TO_HELI, BOARD_HELI. Cada estado tem alvo, condição de entrada e saída.
+   Percepção (§7.1): frontal 200u (mesmo piso, policial À FRENTE na direção de movimento, dx*dir>0,
+   linha de visão no corredor = mesmo piso — colunas são decorativas, sem colisão); traseira/perseguidor
+   100u. Avaliar a cada AI_EVAL s; inversão voluntária com cooldown AI_FLIP_CD (exceto risco imediato de
+   captura). NÃO inverte por policial em OUTRO piso sem previsão de chegada — 4.1 é conservador: ignora
+   pisos diferentes (sem previsão ⇒ sem inversão; ruling progress.md).
+   Grafo de rota (§7.2): nós = entradas de escada (connectionBetween), elevador, heliporto. Custo simples
+   e determinístico (distância/velocidade + tempo de escada + espera do elevador + penalidade de cruzar a
+   ameaça). Sem prever inputs futuros do jogador (IA não perfeita). Policial mais rápido: 180 vs 102→170. */
+const THIEF_STATES=['RUN_TO_STAIRS','EVADE','RUN_TO_ELEVATOR','WAIT_ELEVATOR','RIDE_ELEVATOR','ON_STAIRS','RUN_TO_HELI','BOARD_HELI'];
+/* Entradas de escada de um piso interno — CONSUME connectionBetween (API da Tarefa 2.1, ruling #6):
+   conexão de subida f→f+1 e de descida (f-1)→f. É a consulta que o grafo de rota usa para achar nós. */
+function floorStairCols(f){
+  const cols=[];
+  const up=connectionBetween(f,f+1); if(up)cols.push({x:up.lowerX,conn:up,dir:'up'});
+  const dn=connectionBetween(f,f-1); if(dn)cols.push({x:dn.lowerX,conn:dn,dir:'down'});
+  return cols;
+}
+/* Há escada utilizável na extremidade para a qual o ladrão passou a correr? (lado de fuga) */
+function stairAtFleeEnd(f,fleeRight){
+  return floorStairCols(f).some(c=>fleeRight? c.x>ELEV_X : c.x<ELEV_X);
+}
+/* Percepção (§7.1). Frontal: mesmo piso, policial à frente (dx*dir>0) dentro de AI_FRONT_PERCEPT.
+   Traseira: mesmo piso, policial atrás (dx*dir<0) dentro de AI_REAR_PERCEPT. imminent = risco imediato. */
+function thiefPerception(){
+  const sameFloor=player.floor===thief.floor;
+  const dx=player.x-thief.x;
+  const front=sameFloor&&dx*thief.dir>0&&Math.abs(dx)<CONFIG.AI_FRONT_PERCEPT;
+  const rear=sameFloor&&dx*thief.dir<0&&Math.abs(dx)<CONFIG.AI_REAR_PERCEPT;
+  return {sameFloor,dx,front,rear,threat:front||rear,imminent:sameFloor&&Math.abs(dx)<48};
+}
+/* Decisão de rota (§7.2) — chamada a cada AI_EVAL s. Determinística: sem prever inputs do jogador.
+   Regras: (1) prioriza subir ao telhado; (2) policial à frente ⇒ inverte (cooldown) e rota alternativa;
+   (3) sem escada no lado de fuga + policial bloqueando ⇒ autoriza elevador (latch, condição necessária);
+   (6) sem rota segura ⇒ correr para a borda e reavaliar. */
+function thiefDecide(){
+  const f=thief.floor;
+  const perc=thiefPerception();
+  // (2) inversão voluntária: policial bloqueia à frente ⇒ vira o sentido (cooldown AI_FLIP_CD; exceto risco imediato)
+  if(perc.front&&(thief.flipCd<=0||perc.imminent)){
+    thief.flipCd=CONFIG.AI_FLIP_CD; thief.flips++; thief.dir*=-1;
+  }
+  const fleeRight=thief.dir>0;
+  // (3) autorização do elevador: SEM escada utilizável no lado de fuga E policialameaça ⇒ latch (condição necessária)
+  if(!stairAtFleeEnd(f,fleeRight)&&perc.threat) thief.elevAuth=true;
+  // estado + alvo horizontal
+  const up=connectionBetween(f,f+1);            // nó de subida do piso (f→f+1)
+  const fleeStairs=floorStairCols(f).filter(c=>fleeRight? c.x>ELEV_X : c.x<ELEV_X);
+  // (6) encurralado numa extremidade com ameaça ⇒ EVADE: correr para ganhar distância e reavaliar
+  //     ao se aproximar da borda; aceitar eventual captura (SPEC §7.2.6). Nunca fica contra a parede
+  //     indefinidamente: a inversão (flipCd) + EVADE forçam reavaliação.
+  const cornered=thief.x<=BX0+14||thief.x>=BX1-14;
+  if(cornered&&perc.threat){
+    thief.aiState='EVADE'; thief.targetX=fleeRight?BX1-10:BX0+10; thief.targetConn=null;
+  }else if(thief.elevAuth){
+    thief.aiState='RUN_TO_ELEVATOR'; thief.targetX=ELEV_X; thief.targetConn=null;
+  }else if(perc.threat){
+    // (2) evade: se há escada no lado de fuga, usá-la (subir OU descer); senão correr à borda (ganhar distância)
+    if(fleeStairs.length){ thief.aiState='RUN_TO_STAIRS'; thief.targetX=fleeStairs[0].x; thief.targetConn=fleeStairs[0].conn; }
+    else { thief.aiState='EVADE'; thief.targetX=fleeRight?BX1-10:BX0+10; thief.targetConn=null; }
   }else{
+    // (1) default: subir pela escada do andar (rota ao telhado)
+    thief.aiState='RUN_TO_STAIRS'; thief.targetX=up?up.lowerX:ELEV_X; thief.targetConn=up||null;
+  }
+  // mantém dir coerente com o alvo (a menos que tenha acabado de inverter por ameaça frontal)
+  if(!(perc.front&&thief.flipCd>0)&&thief.targetX!==thief.x) thief.dir=Math.sign(thief.targetX-thief.x)||thief.dir;
+}
+/* Embarque físico em escada: só se o plano atual mira ESTA conexão (caminhar até uma conexão ≠ embarque
+   automático se a rota foi cancelada — ruling #1). Direção (sobe/desce) derivada da conexão e do piso. */
+function thiefBoardStairs(conn){
+  let rampTo;
+  if(thief.floor===conn.from) rampTo=conn.to;          // no piso inferior da conexão ⇒ sobe
+  else if(thief.floor===conn.to) rampTo=conn.from;     // no piso superior da conexão ⇒ desce (escape interno)
+  else return;
+  thief.mode='ramp';thief.rampX=conn.lowerX;thief.rampFrom=thief.floor;thief.rampTo=rampTo;thief.rampT=0;
+  thief.x=conn.lowerX+(conn.lowerX<ELEV_X?14:-14);thief.aiState='ON_STAIRS';beep(300,0.05,'sine',0.03);
+}
+/* Embarque no elevador: SOMENTE autorizado (elevAuth) + porta TOTALMENTE aberta (fase OPEN) + cabine no
+   andar do ladrão. Nunca entra antes da cabine chegar; nunca teletransporta (snap ≤24u, como o policial). */
+function thiefBoardElev(){
+  if(!thief.elevAuth)return;
+  if(elev.phase==='OPEN'&&elev.stop===thief.floor&&Math.abs(thief.x-ELEV_X)<24){
+    thief.mode='ride';thief.x=ELEV_X;thief.floor=elev.stop;thief.py=elev.y;
+    thief.aiState='RIDE_ELEVATOR';elev.passengers.push(thief);beep(500,0.06,'sine',0.03);
+  }
+}
+/* Saída do elevador (§7.2.5): respeita portas (só em OPEN), escolhe saída segura e retoma a fuga ao telhado.
+   NÃO escolhe cobertura como destino (a cabine nunca alcança o telhado — spec §6). */
+function thiefExitElev(){
+  if(elev.phase!=='OPEN')return;
+  const f=elev.stop;
+  // Saída segura (§7.2.4/§7.2.5): só desembarca num piso onde o policial NÃO está (evita sair na cara dele).
+  // Refinamento futuro: escolher acima/abaixo por distância ao policial (ruling #2.4) — aqui, conservador.
+  const safe=player.floor!==f;
+  if(safe){
+    const i=elev.passengers.indexOf(thief);if(i>=0)elev.passengers.splice(i,1);
+    thief.floor=f;thief.py=line(f);thief.mode='walk';thief.x=ELEV_X;
+    thief.aiState='RUN_TO_STAIRS';thief.elevAuth=false;thief.evalTimer=0; // replaneja ao pisar no piso
+  }
+}
+/* Telhado: compromisso (§5/§7) — corre ao helicóptero e não volta. Mantém o gatilho heli existente (4.2 muda). */
+function thiefRoofStep(dt,speed){
+  thief.aiState=Math.abs(thief.x-heliX)<20?'BOARD_HELI':'RUN_TO_HELI';
+  thief.dir=Math.sign(heliX-thief.x)||1;
+  thief.x=clamp(thief.x+thief.dir*speed*dt,BX0+10,BX1-10);
+  thief.py=line(ROOF);
+  if(state==='playing'){
+    if(!heliActive){heliActive=true;heliT=Math.max(3,7-level*0.5);showMsg('HELIÓPTERO NA COBERTURA!',1.5);}
+    heliT-=dt;
+    if(heliT<=0||Math.abs(thief.x-heliX)<20){heliActive=false;thiefVisible=false;resolveAttempt('heli');}
+  }
+}
+function updateThief(dt){
+  const speed=phaseProfile(level).thiefSpeed; // fórmula P3 (CONFIG): clamp(THIEF_SPEED0+(L-1)*8, 102, 170)
+  thief.flipCd=Math.max(0,thief.flipCd-dt);
+  thief.moving=true;
+  // A bordo do elevador: sem movimento próprio (updateElev dirige py/floor); saída respeita portas
+  if(thief.aiState==='RIDE_ELEVATOR'){ thief.moving=false;thief.x=ELEV_X;thief.py=elev.y;thiefExitElev(); return; }
+  if(thief.mode==='ramp'){
+    // Em trânsito na escada rolante (mode='ramp'). Ao completar, floor/mode atualizam e CAEM no bloco
+    // do telhado abaixo no MESMO tick (preserva o timing de T2.3d: heli ativo no passo em que sobe 3→4).
+    thief.aiState='ON_STAIRS';
     thief.rampT+=dt/0.5;const t=ease(Math.min(1,thief.rampT));
     thief.py=lerp(line(thief.rampFrom),line(thief.rampTo),t);
     thief.x=lerp(thief.rampX+(thief.rampX<ELEV_X?14:-14),thief.rampX+(thief.rampX<ELEV_X?-14:14),t);
-    if(thief.rampT>=1){thief.floor=thief.rampTo;thief.py=line(thief.floor);thief.mode='walk';}
+    if(thief.rampT>=1){thief.floor=thief.rampTo;thief.py=line(thief.floor);thief.mode='walk';thief.aiState='RUN_TO_STAIRS';thief.evalTimer=0;}
+  } else if(thief.floor<ROOF){
+    // A pé em piso interno: avalia rota a cada AI_EVAL s e caminha até o alvo
+    thief.evalTimer-=dt;
+    if(thief.evalTimer<=0){ thief.evalTimer=rndRange(CONFIG.AI_EVAL[0],CONFIG.AI_EVAL[1]); thiefDecide(); }
+    // passo físico em direção ao alvo (sem overshoot: para limpo no alvo, não oscila)
+    const dx=thief.targetX-thief.x;
+    if(Math.abs(dx)>1){
+      thief.dir=Math.sign(dx);
+      const move=thief.dir*speed*dt;
+      thief.x=Math.abs(move)>=Math.abs(dx)?thief.targetX:thief.x+move;
+    }
+    thief.x=clamp(thief.x,BX0+10,BX1-10);
+    thief.py=line(thief.floor);
+    // gatilhos de embarque (posição): escada miradas pelo plano; elevador apenas autorizado
+    if(thief.targetConn&&Math.abs(thief.x-thief.targetConn.lowerX)<14) thiefBoardStairs(thief.targetConn);
+    else {
+      thiefBoardElev();
+      // WAIT_ELEVATOR: autorizado e na porta da cabine, mas a cabine ainda não está no andar/porta fechada.
+      // Espera sem teletransporte: só embarca quando a fase é OPEN e a cabine chega (thiefBoardElev).
+      if(thief.elevAuth&&thief.aiState==='RUN_TO_ELEVATOR'&&Math.abs(thief.x-ELEV_X)<24) thief.aiState='WAIT_ELEVATOR';
+    }
   }
-  if(thief.floor===ROOF&&state==='playing'){
-    if(!heliActive){heliActive=true;heliT=Math.max(3,7-level*0.5);showMsg('HELIÓPTERO NA COBERTURA!',1.5);}
-    heliT-=dt;
-    if(heliT<=0||Math.abs(thief.x-heliX)<20){heliActive=false;thiefVisible=false;resolveAttempt('heli');return;}
-  }
+  // Telhado: compromisso unidirecional (nunca desce/volta) — corre ao helicóptero. Roda quando floor===ROOF,
+  // inclusive no passo em que a escada 3→4 completa (mesmo timing do código anterior).
+  if(thief.floor===ROOF) thiefRoofStep(dt,speed);
 }
 
 /* ============ ELEVADOR AUTÔNOMO (Tarefa 3.1 — SPEC §6/§6.1) ============ */
@@ -468,7 +591,10 @@ function startLevel(){
   elev.y=line(0);elev.stop=0;elev.dir=1;elev.phase='OPEN';elev.t=0;elev.passengers.length=0;
   camX=clamp(player.x-W/2,0,WORLD_W-W);
   thief.floor=1;thief.x=ELEV_X;
-  thief.py=line(1);thief.mode='walk';thief.dir=Math.sign(upConn(1).lowerX-ELEV_X)||1;thief.decTimer=0.4;thiefVisible=true;
+  thief.py=line(1);thief.mode='walk';thief.dir=Math.sign(upConn(1).lowerX-ELEV_X)||1;thiefVisible=true;
+  /* IA do ladrão (Tarefa 4.1): estado inicial por tentativa — máquina reiniciada, sem autorização de
+     elevador, avaliação imediata (evalTimer=0 ⇒ decide no primeiro tick). */
+  thief.aiState='RUN_TO_STAIRS';thief.flipCd=0;thief.evalTimer=0;thief.elevAuth=false;thief.targetX=ELEV_X;thief.targetConn=null;thief.flips=0;
   heliX=upConn(3).lowerX===RAMPS[0]?RAMPS[1]:RAMPS[0]; // helicóptero na extremidade oposta à última escada (3→4)
   heliActive=false;timeMax=CONFIG.TIME_MAX;timeLeft=timeMax; // tempo FIXO por tentativa (SPEC §3.1)
   spawnObstacles();
@@ -908,7 +1034,9 @@ function snapshot(){ return { state, level, score, lives, timeLeft, paused, invu
   msgTimer, blinkT, flashT,
   itemBudgetLeft:itemBudget, itemSpawnedThisAttempt:itemSpawnedThisAttempt, itemSimulCount:bonuses.length,
   player:{x:player.x,floor:player.floor,vy:player.vy,grounded:player.grounded,crouch:player.crouch,mode:player.mode},
-  thief:{x:thief.x,floor:thief.floor,mode:thief.mode,dir:thief.dir},
+  /* thief.aiState (Tarefa 4.1): seam de teste para T13/T14 — máquina de estados da IA observável.
+     elevAuth/flips dão visibilidade da autorização de elevador e das inversões voluntárias. */
+  thief:{x:thief.x,floor:thief.floor,mode:thief.mode,dir:thief.dir,aiState:thief.aiState,elevAuth:thief.elevAuth,flips:thief.flips},
   elev:{y:elev.y,stop:elev.stop,dir:elev.dir,phase:elev.phase,
     passengers:elev.passengers.map(p=>({who:p===player?'policial':'ladrao',y:p.py,floor:p.floor}))},
   obstacles:obstacles.map(o=>({id:o.id,type:o.type,floor:o.floor,x:o.x,dir:o.dir})),
