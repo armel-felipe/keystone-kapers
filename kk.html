@@ -54,6 +54,14 @@ function rnd(){ _rngState|=0; _rngState=_rngState+0x6D2B79F5|0;
   let t=Math.imul(_rngState^_rngState>>>15,1|_rngState);
   t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }
 function rndRange(a,b){ return a+rnd()*(b-a); }
+/* RESOLUÇÃO (Tarefa 6.1, ruling P5 — SPEC §11.1): buffer interno MANTIDO em 640×480.
+   A spec propõe 960×720 (1,5× lógico) mas exige comparar e escolher a mais limpa. Evidência
+   (task-6.1-res-*.png + measure-6.1.js): como BH=76 é coordenada de mundo (fixa), ampliar o
+   buffer NÃO amplia o prédio — 960×720 deixaria 41% do quadro em verde plano vazio (faixa de céu
+   de 292px) contra 11% em 640×480 (prédio ocupa 88% da área de jogo). Uniformidade de px idêntica
+   (medRun=2 nos dois). 960×720 só traria detalhe extra se as coordenadas lógicas crescessem, mas
+   isso alteraria viewport/composição; o detalhe 16-bit vem das matrizes SPR (6.2–6.5), não do buffer.
+   Decisão: 640×480 = alternativa visualmente mais limpa. world→visual segue 1:1 (limpo). */
 const W=640,H=480,HUD=60,MAPH=64,BH=76,IN=4,ROOF=4; // MAPH 40→64 (Tarefa 2.3): spec §5 permite "reservar área maior" — +14px legenda, +10px folga nas faixas
 const WORLD_W=1920;
 const BX0=40,BX1=WORLD_W-40;
@@ -99,7 +107,11 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
 
-const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const cv=document.getElementById('cv');
+/* `ctx` é MUTÁVEL de propósito (Tarefa 6.1): rebuildBackground() faz troca temporária de contexto
+   para renderizar o fundo estático da fase no canvas offscreen (bgCtx), reutilizando drawFloorBG/R/dith
+   sem duplicar código. Troca síncrona e restaurada em try/finally — ver CACHÊ OFFSCREEN abaixo. */
+let ctx=cv.getContext('2d');
 ctx.imageSmoothingEnabled=false;
 function fit(){const s=Math.min(innerWidth/W,innerHeight/H);cv.style.width=W*s+'px';cv.style.height=H*s+'px';}
 addEventListener('resize',fit);fit();
@@ -786,6 +798,10 @@ function resolveAttempt(kind){
 }
 function startLevel(){
   stairs=buildStairs(level); // fonte única de geometria das escadas (SPEC §5): consultas leem `stairs`
+  bgLevel=-1; // Tarefa 6.1: INVALIDA o cache offscreen. startLevel() é o único ponto que reconstrói
+              // `stairs`; no fluxo real title→Enter o `level` NÃO muda (segue=1), então a chaveamento
+              // só-por-level de ensureBackground() não detectaria a troca. Marcar -1 força o rebuild
+              // preguiçoso no próximo draw() (ver CACHÊ OFFSCREEN). Corrige escadas ausentes na 1ª fase.
   clearObstacles();
   resetItemBudget(); // orçamento de itens por tentativa (SPEC §4.1): máx 4 gerados, não repõe por coleta
   invulnT=0;contactIds.clear();blinkT=0; // estado transitório de colisão (SPEC §3.2/§12)
@@ -810,12 +826,35 @@ function startLevel(){
   showMsg(`FASE ${level} — ESCADA ${upConn(1).side==='left'?'ESQUERDA':'DIREITA'}`,1.6);
 }
 
-/* ============ SPRITES ============ */
-const PAL={k:'#101010',w:'#f0f0f0',W:'#b8b8c8',b:'#2244cc',B:'#4477ee',d:'#112288',
-  s:'#f0c090',S:'#c89060',h:'#181818',H:'#3a3a4a',
-  r:'#cc2233',R:'#881122',y:'#f0c020',Y:'#b08010',g:'#2f8f2f',G:'#1c5c1c',
-  t:'#38c8c8',o:'#e07020',O:'#a04010',p:'#884422',P:'#5c2c14',
-  m:'#999999',M:'#555566',c:'#38d8d8',C:'#1898a8'};
+/* ============ PALETA 16-BIT (Tarefa 6.1 — SPEC §11.1) ============
+   MAT é a PALETA ESTRUTURADA e coerente (fundamento consumido pelas Tarefas 6.2–6.5):
+   cada material é uma rampa de tons escuro→claro (3–5 tons por material, sombras incluídas).
+   Regra de saturação §11.1: piso/lojas/fundo usam materiais DESSATURADOS (petrol, metal, wood,
+   ivory); elementos interativos usam os mais saturados (navy do policial, accent do ladrão, gold
+   de itens/luz). `MAT.navy[2]` = tom base; índice 0 = sombra/contorno, último = realce. */
+const MAT={
+  navy:  ['#0a0f30','#112288','#2244cc','#4477ee','#8ab0ff'], // marinho — uniforme policial (interativo)
+  petrol:['#0e1a24','#1a3242','#28505f','#3d7183','#639aab'], // azul petróleo — paredes/fundo/tech (dessaturado)
+  metal: ['#101014','#181818','#3a3a4a','#999999','#c8c8d8'], // cinzas metálicos — trilhos/elevador/carrinho
+  ivory: ['#8a8a98','#b8b8c8','#f0f0f0','#ffffff'],            // marfim — camisa do ladrão, luzes suaves
+  wood:  ['#3a1c0e','#5c2c14','#884422','#b06a34','#d99a5b'], // madeira quente — rádio, prateleiras
+  gold:  ['#7a5210','#b08010','#f0c020','#ffe066','#fff7c0'], // iluminação dourada — luzes, itens, brilho
+  skin:  ['#8a5a3a','#c89060','#f0c090','#ffd9b0'],            // pele — rosto/mãos
+  accent:['#5c0f1a','#881122','#cc2233','#ff5566'],            // acento vermelho — ladrão/perigo (interativo)
+};
+/* PAL: chaves de 1 caractere consumidas pelas matrizes SPR atuais (legado 16×16, substituídas na
+   6.2). Valores mantidos idênticos aos anteriores (sprites não mudam) e agrupados por material,
+   alinhados às rampas de MAT (k/h/H/m/M↔metal, w/W↔ivory, b/B/d↔navy, p/P↔wood, y/Y↔gold,
+   r/R↔accent, s/S↔skin, t/c/C↔petrol-ciano). 6.2–6.5 devem consumir MAT, não estender PAL. */
+const PAL={
+  k:'#101010',h:'#181818',H:'#3a3a4a',m:'#999999',M:'#555566', // metal (contorno→cinza)
+  w:'#f0f0f0',W:'#b8b8c8',                                        // ivory (marfim)
+  b:'#2244cc',B:'#4477ee',d:'#112288',                              // navy (marinho)
+  p:'#884422',P:'#5c2c14',                                            // wood (madeira quente)
+  y:'#f0c020',Y:'#b08010',                                              // gold (luz dourada)
+  r:'#cc2233',R:'#881122',                                                  // accent (vermelho)
+  s:'#f0c090',S:'#c89060',                                                    // skin (pele)
+  t:'#38c8c8',c:'#38d8d8',C:'#1898a8',o:'#e07020',O:'#a04010',g:'#2f8f2f',G:'#1c5c1c'};
 function drawSpr(grid,x,feetY,flip){
   const S=3,h=grid.length,w=grid[0].length;
   const x0=Math.round(x-w*S/2),y0=Math.round(feetY-h*S);
@@ -997,6 +1036,39 @@ function updateParticles(dt){for(let i=particles.length-1;i>=0;i--){const p=part
   p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=600*dt;}}
 
 /* ============ DESENHO ============ */
+/* ============ CACHÊ OFFSCREEN DO FUNDO ESTÁTICO (Tarefa 6.1 — SPEC §11.6) ============
+   O fundo estático por fase — paredes/piso/colunas/prateleiras/pôsteres/luzes (drawFloorBG), marcas
+   do elevador, telhado, escadas rolantes e trilhos — é renderizado UMA VEZ por fase num canvas
+   offscreen (bgCan, coords de mundo, largura WORLD_W). draw() faz blit da fatia visível em vez de
+   recalcular dither/prateleiras a cada frame (§11.6: "não recalcular dither em todos os pisos a cada
+   frame"; "desenhar apenas área visível"). Rebuild preguiçoso quando `level` muda (ensureBackground no
+   topo de draw()) — startLevel() é o único ponto de troca de fase. Sem crescimento de memória após
+   várias fases: bgCan é reutilizado (clear+redraw), nunca duplicado. Fundamento de performance p/ 6.3.
+   Troca de contexto: rebuildBackground() aponta o global `ctx` para bgCtx (try/finally restaura), para
+   REUTILIZAR drawFloorBG/R/dith sem duplicar a lógica de desenho. Composição idêntica ao desenho direto
+   (source-over de px semi-transparentes sobre bg transparente == sobre o verde do draw()). */
+const bgCan=document.createElement('canvas');
+bgCan.width=WORLD_W;bgCan.height=H;
+const bgCtx=bgCan.getContext('2d');
+bgCtx.imageSmoothingEnabled=false;
+let bgLevel=-1; // fase cujo fundo está em cache (-1 = ainda não construído)
+function rebuildBackground(){
+  const main=ctx;ctx=bgCtx; // troca temporária de contexto: R()/drawFloorBG/dith alvo=bgCtx
+  try{
+    bgCtx.setTransform(1,0,0,1,0,0);
+    bgCtx.clearRect(0,0,WORLD_W,H);
+    for(let f=0;f<IN;f++){drawFloorBG(f);
+      R(ELEV_X-26,line(f)-2,52,3,'rgba(217,195,74,.6)');}           // marca do elevador (estática)
+    const RL=line(ROOF);                                              // telhado: laje + marcação
+    dith(BX0-4,RL-6,BX1-BX0+8,6,'#8a8a8a','#7a7a7a');
+    for(let i=0;BX0+i*25<BX1;i++)R(BX0+i*25,RL-8,12,4,['#c22','#d9c34a','#3a3','#46d'][i%4]);
+    for(const s of stairs){const rx=s.lowerX,sg=rx<ELEV_X?1:-1;         // escadas rolantes (zigzag)
+      for(let i=0;i<8;i++){
+        R(rx+sg*(14-i*3.5)-6,line(s.from)-i*9.5,12,2,'#ee8');R(rx+sg*(14-i*3.5)-6,line(s.from)-i*9.5+2,12,2,'#cc4');}}
+    R(ELEV_X-28,HUD,3,line(IN-1)-HUD+6,'#666');R(ELEV_X+26,HUD,3,line(IN-1)-HUD+6,'#666'); // trilhos
+  }finally{ctx=main;} // restaura o contexto principal (sempre, mesmo com exceção)
+}
+function ensureBackground(){if(bgLevel!==level){rebuildBackground();bgLevel=level;}}
 function drawObstacle(o){
   const L=line(o.floor),x=o.x;
   if(o.type==='cart')drawSpr(SPR.cart,x,L,false);
@@ -1105,19 +1177,16 @@ function drawMinimap(){
 function draw(){
   dith(0,0,W,HUD,'#6a5fd0','#6358c0');               // céu
   R(0,HUD,W,H-HUD-MAPH,'#3f8f2f');               // fundo verde
-  ctx.save();ctx.translate(-Math.round(camX),0);
-  for(let f=0;f<IN;f++){drawFloorBG(f);
-    R(ELEV_X-26,line(f)-2,52,3,'rgba(217,195,74,.6)');           // marca do elevador
-  }
-  const RL=line(ROOF);
-  dith(BX0-4,RL-6,BX1-BX0+8,6,'#8a8a8a','#7a7a7a');
-  for(let i=0;BX0+i*25<BX1;i++)R(BX0+i*25,RL-8,12,4,['#c22','#d9c34a','#3a3','#46d'][i%4]);
-  // escadas rolantes (degraus): 1 por conexão, zigzag — fonte única: `stairs` (Tarefa 2.1)
-  for(const s of stairs){const rx=s.lowerX,sg=rx<ELEV_X?1:-1;
-    for(let i=0;i<8;i++){
-      R(rx+sg*(14-i*3.5)-6,line(s.from)-i*9.5,12,2,'#ee8');R(rx+sg*(14-i*3.5)-6,line(s.from)-i*9.5+2,12,2,'#cc4');}}
-  // elevador: trilhos + cabine
-  R(ELEV_X-28,HUD,3,line(IN-1)-HUD+6,'#666');R(ELEV_X+26,HUD,3,line(IN-1)-HUD+6,'#666');
+  ensureBackground(); // Tarefa 6.1: reconstrói o cache offscreen se a fase mudou (preguiçoso)
+  const camR=Math.round(camX),RL=line(ROOF); // RL: linha do telhado (usada pelo helicóptero abaixo)
+  ctx.save();ctx.translate(-camR,0);
+  /* Fundo estático da fase — drawFloorBG (paredes/piso/colunas/prateleiras/pôsteres/luzes), marcas do
+     elevador, telhado, escadas rolantes e trilhos — vem do cache offscreen (bgCan). Blit SOMENTE da
+     fatia visível do mundo (camR..camR+W): §11.6 "desenhar apenas área visível, não recalcular dither
+     em todos os pisos a cada frame". Camadas dinâmicas (cabine/portas, obstáculos, itens, personagens,
+     héli, partículas) seguem desenhadas por cima, preservando a ordem de camadas do spec §11.6. */
+  ctx.drawImage(bgCan,camR,0,W,H,camR,0,W,H);
+  // elevador: cabine + portas + indicador (dinâmicos; trilhos/marcas já estão no cache)
   R(ELEV_X-26,elev.y-6,52,8,'#46d');R(ELEV_X-26,elev.y-6,52,2,'#8af');R(ELEV_X-26,elev.y+2,52,2,'#112288');
   /* Portas + indicador (Tarefa 3.2, SPEC §6: "Desenhar porta fechada/aberta, trilho, indicador ↑/↓ e
      andar") — VERSÃO MÍNIMA: duas folhas que abrem/fecham pela MESMA fase da máquina de estados
