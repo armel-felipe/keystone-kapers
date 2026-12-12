@@ -1373,12 +1373,10 @@ test('T23: abrir offline sem requisições externas; redimensionar sem distorç�
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   page.on('pageerror',e=>errors.push(String(e)));
   await openGame(page);
-  // (1) Zero requisições externas: o jogo é autocontido (file:// + inline), nada de rede.
-  expect(external).toEqual([]);
-  // (2) Arte pixelada legível: image-rendering:pixelated no canvas (sem suavização/blur).
+  // (1) Arte pixelada legível: image-rendering:pixelated no canvas (sem suavização/blur).
   const rendering=await page.evaluate(()=>getComputedStyle(document.getElementById('cv')).imageRendering);
   expect(rendering).toBe('pixelated');
-  // (3) Redimensionar não distorce: buffer lógico fixo 640×480, canvas visível após resize extremo.
+  // (2) Redimensionar não distorce: buffer lógico fixo 640×480, canvas visível após resize extremo.
   const before=await page.evaluate(()=>{const cv=document.getElementById('cv');return{w:cv.width,h:cv.height};});
   expect(before).toEqual({w:640,h:480});
   await page.setViewportSize({width:320,height:200});
@@ -1388,6 +1386,10 @@ test('T23: abrir offline sem requisições externas; redimensionar sem distorç�
   expect(after.h).toBe(480);
   expect(after.cw).toBeGreaterThan(0); // canvas permanece visível (não colapsa)
   expect(after.ch).toBeGreaterThan(0);
+  expect(after.cw/after.ch).toBeCloseTo(640/480,1); // proporção de exibição preservada (fit() letterbox 4:3)
+  // (3) Zero requisições externas: o jogo é autocontido (file:// + inline), nada de rede.
+  //     Afirmado APÓS os resizes: nenhuma requisição lazy durante/after redimensionamento passa.
+  expect(external).toEqual([]);
   expect(errors).toEqual([]);
 });
 
@@ -1399,29 +1401,37 @@ test('T24: jogar vários níveis e reiniciar sem acúmulo indevido de entidades'
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   page.on('pageerror',e=>errors.push(String(e)));
   await openGame(page);
+  await page.keyboard.press('Enter'); // gesto real: inicia o jogo e cria o AudioContext (initAudio, kk.html:214)
   const r=await page.evaluate(()=>{
     const T=window.KK.test;
     T.reset(); T.seed(11); T.freeze(true); T.setLives(4);
-    let maxObstacles=0,maxBonuses=0,statesOk=true;
+    const max={obstacles:0,bonuses:0,particles:0,floaters:0,contacts:0,passengers:0};
+    let levelsOk=true;
+    const bump=c=>{for(const k in max)max[k]=Math.max(max[k],c[k]);};
     for(let lv=1;lv<=8;lv++){
       T.setLevel(lv);
       const s=T.state();
-      maxObstacles=Math.max(maxObstacles,s.obstacles.length);
-      maxBonuses=Math.max(maxBonuses,s.bonuses.length);
-      if(!(s.level>=1)||!(s.lives>=0)||!(s.timeLeft>0))statesOk=false;
+      if(s.level!==lv)levelsOk=false;               // §13 T24: os níveis realmente mudam (1–8)
+      bump(T.entityCountsProbe());
+      // Gera transitórios REAIS (colisão comum com carrinho → floater −9s) para exercitar as coleções.
+      T.placePlayer(300,0); T.spawnObstacleProbe('cart',0,300);
+      for(let i=0;i<4;i++)T.step(0.016);
+      bump(T.entityCountsProbe());
     }
     // Reiniciar repetidamente: contagens permanecem bounded (sem acúmulo entre tentativas).
-    for(let i=0;i<10;i++){ T.reset(); const s=T.state();
-      maxObstacles=Math.max(maxObstacles,s.obstacles.length);
-      maxBonuses=Math.max(maxBonuses,s.bonuses.length);
-    }
+    for(let i=0;i<10;i++){ T.reset(); bump(T.entityCountsProbe()); }
     T.freeze(false);
-    return {maxObstacles,maxBonuses,statesOk};
+    return {max,levelsOk,audio:T.audioProbe()};
   });
-  // Sem acúmulo: obstáculos bounded (pool de spawn por nível), não crescem indefinidamente.
-  expect(r.maxObstacles).toBeGreaterThan(0);        // não-vazio (não é vacuous)
-  expect(r.maxObstacles).toBeLessThanOrEqual(40);  // teto generoso; spawn bounded por level/pool
-  expect(r.maxBonuses).toBeLessThanOrEqual(4);     // orçamento de itens 4/tentativa (ITEM_BUDGET)
-  expect(r.statesOk).toBe(true);                    // state() coerente após cada transição de nível
+  // Sem acúmulo: TODAS as coleções de entidades bounded ao atravessar níveis 1–8 + 10 reinícios.
+  expect(r.max.obstacles).toBeGreaterThan(0);       // não-vazio (não é vacuous)
+  expect(r.max.obstacles).toBeLessThanOrEqual(40); // teto generoso; spawn bounded por nível/pool
+  expect(r.max.bonuses).toBeLessThanOrEqual(4);    // orçamento de itens 4/tentativa (ITEM_BUDGET)
+  expect(r.max.particles).toBeLessThanOrEqual(200);// transitórios decolisão não acumulam entre tentativas
+  expect(r.max.floaters).toBeLessThanOrEqual(30);  // floaters de feedback local decaem (vida 0.9s), não acumulam
+  expect(r.max.contacts).toBeLessThanOrEqual(10);  // contatos de rádio liberam na separação física
+  expect(r.max.passengers).toBeLessThanOrEqual(4); // cabine do elevador bounded
+  expect(r.levelsOk).toBe(true);                    // setLevel mudou o nível a cada iteração (1–8)
+  expect(r.audio.ac).toBe(true);                     // AudioContext real criado no gesto Enter (§13 T24: áudio estável)
   expect(errors).toEqual([]);
 });
