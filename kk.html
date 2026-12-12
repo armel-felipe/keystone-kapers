@@ -189,7 +189,7 @@ function captureScore(secondsLeft,level){
 function addScore(points){
   const before=score; score+=points;
   const crossed=Math.floor(score/CONFIG.LIFE_EVERY)-Math.floor(before/CONFIG.LIFE_EVERY);
-  for(let i=0;i<crossed;i++){ if(lives<CONFIG.LIVES_MAX){ lives++; /*feedback*/ } }
+  for(let i=0;i<crossed;i++){ if(lives<CONFIG.LIVES_MAX){ lives++; addFloater(player.x,player.py-56,'+1 VIDA',MAT.gold[3]); } }
 }
 
 /* ============ INPUT ============ */
@@ -706,8 +706,10 @@ function canCollect(b){
   return b.floor===player.floor&&Math.abs(b.x-player.x)<14&&Math.abs(player.py-line(b.floor))<20;
 }
 /* Comunica o ganho REAL de tempo (não promete 9 s quando o teto trunca — SPEC §4). Chamar ANTES de applyTimeDelta. */
+/* Tarefa 6.5: ganho REAL de tempo (mesma fonte para o msg global e o floater LOCAL). */
+function itemGain(){return Math.max(0,Math.min(CONFIG.ITEM_TIME,CONFIG.TIME_MAX-timeLeft));}
 function collectMsg(b){
-  const gain=Math.max(0,Math.min(CONFIG.ITEM_TIME,CONFIG.TIME_MAX-timeLeft));
+  const gain=itemGain();
   return `${b.type==='bag'?'SACO':'JOIA'}! +${Math.round(gain)} s / +${CONFIG.ITEM_SCORE}`;
 }
 function updateBonuses(dt){
@@ -716,10 +718,11 @@ function updateBonuses(dt){
     if(itemBudget>0&&bonuses.length<CONFIG.ITEM_MAX_SIMUL){ if(spawnBonus()){itemBudget--;itemSpawnedThisAttempt++;} } }
   for(let i=bonuses.length-1;i>=0;i--){ const b=bonuses[i]; b.life-=dt;
     if(b.life<=0){ bonuses.splice(i,1); continue; }
-    if(canCollect(b)){ const msg=collectMsg(b); // ganho efetivo antes do delta
+    if(canCollect(b)){ const msg=collectMsg(b); const gain=Math.round(itemGain()); // ganho efetivo ANTES do delta
       addScore(CONFIG.ITEM_SCORE); applyTimeDelta(CONFIG.ITEM_TIME);
       showMsg(msg,0.8); beep(b.type==='bag'?900:1300,0.1,'sine');
       spawnParticles(b.x,line(b.floor)-12,8,b.type==='bag'?'#f0c020':'#38d8d8');
+      addFloater(b.x,line(b.floor)-30,`+${gain} s  +${CONFIG.ITEM_SCORE}`,MAT.gold[2]); // feedback LOCAL (Tarefa 6.5)
       bonuses.splice(i,1); } }
 }
 
@@ -741,6 +744,7 @@ function applyHit(o){
   applyTimeDelta(-CONFIG.HIT_PENALTY);
   invulnT=CONFIG.INVULN;
   showMsg('−9 s',0.6); beep(200,0.08,'square'); blinkT=0.3;
+  addFloater(player.x,player.py-52,'−9 s',MAT.accent[2]); // feedback LOCAL breve (Tarefa 6.5, §11.5)
   if(timeLeft<=0)resolveAttempt('time'); // tempo zerado por colisão → exatamente uma perda de vida
 }
 function checkCollisions(){
@@ -793,6 +797,7 @@ function resolveAttempt(kind){
     /* ORDEM (spec §12 / ruling 4.2): startLevel() limpa `particles` e `flashT` a cada tentativa, então o
        burst de captura PRECISA nascer DEPOIS dele (senão é apagado). Usa a posição capturada antes do reset. */
     spawnParticles(cx,cy-18,16,'#f0c020'); flashT=0.1;
+    addFloater(cx,cy-40,`+${pts}`,MAT.gold[3]); // feedback LOCAL de captura (Tarefa 6.5, §11.5) — após startLevel
   } else { // time | plane | heli — perda de vida
     lives--; beep(160,0.35,'sawtooth',0.07);
     showMsg((LOSS_REASON[kind]||kind)+'  -1 VIDA',1.8);
@@ -823,7 +828,7 @@ function startLevel(){
      (itemTimer/bônus já via resetItemBudget; colisões via invulnT/contactIds/blinkT acima; passageiros via
      elev.passengers.length=0 acima.) ORDEM: resolveAttempt('capture') faz o burst de captura DEPOIS daqui. */
   heliState='INACTIVE';heliT=0;heliActive=false;
-  particles.length=0;flashT=0;
+  particles.length=0;flashT=0;floaters.length=0; // Tarefa 6.5: floaters são transitórios de tentativa
   timeMax=CONFIG.TIME_MAX;timeLeft=timeMax; // tempo FIXO por tentativa (SPEC §3.1)
   spawnObstacles();
   showMsg(`FASE ${level} — ESCADA ${upConn(1).side==='left'?'ESQUERDA':'DIREITA'}`,1.6);
@@ -1919,13 +1924,34 @@ function drawChar(x,feetY,crouch,isThief,moving,dir){
     drawSpr(g,x,feetY,flip,1,CPAL);
   }
 }
-/* ============ EFEITOS (partículas) ============ */
+/* ============ EFEITOS (partículas + texto flutuante LOCAL — Tarefa 6.5, SPEC §11.5) ============ */
 let particles=[];let flashT=0;
 function spawnParticles(x,y,n,col){for(let i=0;i<n;i++)particles.push(
   {x,y,vx:(rnd()-0.5)*120,vy:-rnd()*120,life:0.4+rnd()*0.3,col});}
 function updateParticles(dt){for(let i=particles.length-1;i>=0;i--){const p=particles[i];
   p.life-=dt;if(p.life<=0){particles.splice(i,1);continue;}
   p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=600*dt;}}
+/* Tarefa 6.5 (SPEC §11.5): feedback LOCAL `−9 s`/`+9 s`/`+50`/captura/vida extra — texto curto que
+   nasce NA posição da ação, sobe ~23 px e faz fade em 0.9 s ("sem encobrir a ação": local, breve).
+   Atualizado SOMENTE dentro da guarda de pausa de stepSim (updateFloaters ao lado de updateParticles):
+   congela em pausa junto com todo o resto (§11.5). startLevel() limpa (transiente de tentativa). */
+let floaters=[];
+function addFloater(x,y,text,col){floaters.push({x,y,text,col,life:0.9,max:0.9});}
+function updateFloaters(dt){for(let i=floaters.length-1;i>=0;i--){const f=floaters[i];
+  f.life-=dt;if(f.life<=0){floaters.splice(i,1);continue;}
+  f.y-=26*dt;}} // sobe devagar (curto, discreto)
+/* Desenha os floaters na camada de EFEITOS (mundo: dentro do translate da câmera em draw()).
+   Fonte 16-bit consistente com o HUD; fade por globalAlpha (curto, sem flash forte). */
+function drawFloaters(){
+  ctx.font='bold 13px Courier New';ctx.textAlign='center';ctx.textBaseline='alphabetic';
+  for(const f of floaters){
+    const a=Math.max(0,Math.min(1,f.life/f.max));
+    ctx.globalAlpha=a;
+    ctx.fillStyle=MAT.metal[0];ctx.fillText(f.text,Math.round(f.x)+1,Math.round(f.y)+1); // sombra 1px
+    ctx.fillStyle=f.col;ctx.fillText(f.text,Math.round(f.x),Math.round(f.y));
+  }
+  ctx.globalAlpha=1;ctx.textAlign='left';
+}
 
 /* ============ DESENHO ============ */
 /* ============ CACHÊ OFFSCREEN DO FUNDO ESTÁTICO (Tarefa 6.1 — SPEC §11.6) ============
@@ -2095,14 +2121,14 @@ function elevDockedFloor(){return (elev.phase==='OPEN'||elev.phase==='OPENING'||
 /* CAMADA TRASEIRA: fuste do poço + interior da cabine (luz/piso/painel) no piso atracadado. ATRÁS dos personagens. */
 function drawElevBack(){
   const cx=ELEV_X,shaftTop=line(IN-1)-44,shaftBot=line(0)+2,shaftH=shaftBot-shaftTop;
-  R(cx-30,shaftTop,60,shaftH,'#07070d');                                                    // fuste (vão escuro)
+  R(cx-30,shaftTop,60,shaftH,MAT.metal[0]);                                          // fuste (vão escuro)
   R(cx-33,shaftTop,3,shaftH,MAT.metal[2]);R(cx+30,shaftTop,3,shaftH,MAT.metal[2]);              // colunas metálicas
   R(cx-33,shaftTop,1,shaftH,MAT.metal[4]);R(cx+32,shaftTop,1,shaftH,MAT.metal[0]);              // luz/sombra das colunas
   R(cx-33,shaftTop,66,3,MAT.metal[3]);R(cx-33,shaftTop,66,1,MAT.metal[4]);                      // viga superior
   const docked=elevDockedFloor();
   for(let f=0;f<IN;f++)if(f===docked){                                                          // interior da cabine (piso atracadado)
     const fy=line(f),top=fy-40;
-    R(cx-24,top,48,40,'#12121c');                                                                  // fundo da cabine
+    R(cx-24,top,48,40,MAT.metal[0]);                                                          // fundo da cabine
     R(cx-24,top,4,40,MAT.metal[1]);R(cx+20,top,4,40,MAT.metal[1]);                                      // painéis laterais
     R(cx-24,top,1,40,MAT.metal[3]);R(cx+23,top,1,40,MAT.metal[0]);
     R(cx-14,top+2,28,3,MAT.gold[3]);R(cx-14,top+2,28,1,MAT.gold[4]);                                        // luz de teto
@@ -2118,7 +2144,7 @@ function drawElevFront(){
   /* Espaldres do fuste: painéis fixos entre os vãos das portas — o fuste lê-se como caixa arquitetônica
      e o passageiro em trânsito (MOVING) fica sempre atrás da camada frontal (nada de "passagem invisível"). */
   for(let f=0;f<IN-1;f++){const gy=line(f+1),gh=line(f)-40-gy;
-    R(cx-30,gy,60,gh,'#10101a');R(cx-30,gy,60,1,MAT.metal[1]);R(cx-30,gy+gh-1,60,1,MAT.metal[0]);}
+    R(cx-30,gy,60,gh,MAT.metal[0]);R(cx-30,gy,60,1,MAT.metal[1]);R(cx-30,gy+gh-1,60,1,MAT.metal[0]);}
   const doorOpen=elev.phase==='OPEN'?1:elev.phase==='OPENING'?Math.min(1,elev.t/CONFIG.ELEV_OPEN)
     :elev.phase==='CLOSING'?Math.max(0,1-elev.t/CONFIG.ELEV_CLOSE):0;
   for(let f=0;f<IN;f++){
@@ -2133,7 +2159,7 @@ function drawElevFront(){
   }
   /* Indicador de andar + direção (carry-forward: "1º–4º andar", não índice cru 0–3). Segue a cabine. */
   const iy=elev.y;
-  R(cx-62,iy-27,28,32,'#0c0c14');R(cx-62,iy-27,28,1,MAT.metal[3]);R(cx-62,iy+4,28,1,MAT.metal[0]);
+  R(cx-62,iy-27,28,32,MAT.metal[0]);R(cx-62,iy-27,28,1,MAT.metal[3]);R(cx-62,iy+4,28,1,MAT.metal[0]);
   ctx.font='bold 11px Courier New';ctx.textAlign='center';ctx.fillStyle=MAT.gold[3];
   ctx.fillText((elev.stop+1)+'º',cx-48,iy-13);                                                                             // andar (1º–4º)
   ctx.font='bold 8px Courier New';ctx.fillStyle=MAT.ivory[1];ctx.fillText('andar',cx-48,iy-3);
@@ -2379,17 +2405,57 @@ function drawMinimap(){
   mmShape('square',mmX(player.x),myWorld(player.py),'#48f');
   if(heliActive)mmShape('triangle',mmX(heliX),myFloor(ROOF),'#fff');
 }
+/* ============ HUD 16-BIT (Tarefa 6.5 — SPEC §11.5) ============
+   Elementos: vidas (policial ATIVO a cores vs reservas em cinza), fase, pontuação, relógio
+   numérico (Math.ceil(timeLeft)), barra temporal e alerta ≤10 s (cor + pulsação moderada).
+   TUDO consome as rampas de MAT (sem hex avulso). A pulsação usa `artT` — relógio de arte que
+   avança só dentro da guarda de pausa de stepSim → congela na pausa (§11.5 "animações congeladas
+   na pausa"). O alerta de 10 s usa CONFIG.TIME_WARN (fonte única do limiar). */
+function drawLifeIcon(x,y,active){ // cabeça de policial 11×8 px: ativo a cores, reserva em cinza
+  const cap=active?MAT.navy[2]:MAT.metal[1], brim=active?MAT.navy[0]:MAT.metal[0],
+        face=active?MAT.skin[2]:MAT.metal[2], badge=active?MAT.gold[2]:MAT.metal[3];
+  R(x,y,9,2,cap);R(x-1,y+2,11,1,brim);R(x+1,y+3,7,3,face);R(x+6,y+4,2,1,badge);
+}
+function drawHUD(){
+  /* --- Vidas: policial ativo (1º, a cores) + vidas de reserva (cinzas) --- */
+  for(let i=0;i<Math.max(0,lives);i++)drawLifeIcon(10+i*15,8,i===0);
+  /* --- Fase --- */
+  ctx.font='bold 14px Courier New';ctx.textAlign='left';ctx.textBaseline='alphabetic';
+  ctx.fillStyle=MAT.metal[0];ctx.fillText(`FASE ${level}`,11,45);           // sombra 1px
+  ctx.fillStyle=MAT.gold[2];ctx.fillText(`FASE ${level}`,10,44);
+  /* --- Pontuação (centro, dourado) --- */
+  ctx.font='bold 40px Courier New';ctx.textAlign='center';
+  ctx.fillStyle=MAT.metal[0];ctx.fillText(score,W/2+3,46);                  // sombra
+  ctx.fillStyle=MAT.gold[2];ctx.fillText(score,W/2,43);
+  /* --- Relógio numérico + alerta ≤10 s (cor + pulsação moderada via artT) --- */
+  const warn=timeLeft<=CONFIG.TIME_WARN;
+  const pulse=warn?1+0.12*Math.sin(artT*8):1;                                // pulsação moderada (congela em pausa)
+  ctx.font=`bold ${Math.round(22*pulse)}px Courier New`;ctx.textAlign='right';
+  ctx.fillStyle=MAT.metal[0];ctx.fillText(Math.ceil(timeLeft),W-11,26);        // sombra
+  ctx.fillStyle=warn?MAT.accent[2]:MAT.ivory[2];ctx.fillText(Math.ceil(timeLeft),W-12,25);
+  /* --- Barra temporal (moldura metálica, trilho escuro, preenchimento dourado/vermelho) --- */
+  const frac=Math.max(0,timeLeft/timeMax);
+  R(W-216,34,208,20,MAT.metal[0]);                                            // moldura
+  R(W-212,36,200,16,MAT.metal[1]);                                              // trilho
+  const fw=Math.round(200*frac);
+  if(fw>0){R(W-212,36,fw,16,warn?MAT.accent[2]:MAT.gold[2]);                      // preenchimento
+    R(W-212,36,fw,2,warn?MAT.accent[3]:MAT.gold[3]);}                               // luz do topo
+  for(let i=1;i<5;i++)R(W-212+i*40,36,1,16,MAT.metal[0]);                            // divisões (20% cada)
+  ctx.textAlign='left';
+}
 function draw(){
   dith(0,0,W,HUD,'#6a5fd0','#6358c0');               // céu
   R(0,HUD,W,H-HUD-MAPH,MAT.navy[0]);            // Tarefa 6.3: vazio escuro (era verde uniforme; agora só aparece fora do prédio)
   ensureBackground(); // Tarefa 6.1: reconstrói o cache offscreen se a fase mudou (preguiçoso)
   const camR=Math.round(camX),RL=line(ROOF); // RL: linha do telhado (usada pelo helicóptero abaixo)
   ctx.save();ctx.translate(-camR,0);
-  /* Fundo estático da fase — drawFloorBG (paredes/piso/colunas/prateleiras/pôsteres/luzes), marcas do
-     elevador, telhado, escadas rolantes e trilhos — vem do cache offscreen (bgCan). Blit SOMENTE da
-     fatia visível do mundo (camR..camR+W): §11.6 "desenhar apenas área visível, não recalcular dither
-     em todos os pisos a cada frame". Camadas dinâmicas (cabine/portas, obstáculos, itens, personagens,
-     héli, partículas) seguem desenhadas por cima, preservando a ordem de camadas do spec §11.6. */
+  /* Fundo estático da fase — drawFloorBG (paredes/vitrines/piso/colunas/luminárias) + telhado: vem do
+     cache offscreen (bgCan). Blit SOMENTE da fatia visível do mundo (camR..camR+W): §11.6 "desenhar
+     apenas área visível, não recalcular dither em todos os pisos a cada frame". Tarefa 6.5 (correção de
+     comentário): escadas rolantes e estrutura/trilhos do elevador NÃO estão no cache — são dinâmicos
+     (drawStairsArt/drawElevBack/drawElevFront, Tarefa 6.4). Ordem de camadas §11.6 verificada:
+     cenário distante (bgCan) → estrutura (escadas/fuste traseiro) → itens/obstáculos → personagens
+     (intercalados com as folhas frontais do elevador) → efeitos (partículas/floaters) → HUD/minimapa. */
   ctx.drawImage(bgCan,camR,0,W,H,camR,0,W,H);
   /* Tarefa 6.4 (SPEC §11.3/§11.6): escadas rolantes ANIMADAS (dinâmicas, movidas por artT) e a camada
      TRASEIRA do elevador (fuste arquitetônico + interior da cabine no piso atracadado) — atrás de tudo. */
@@ -2418,15 +2484,10 @@ function draw(){
     else if(heliState==='DEPARTING')hy=RL-30-(1-heliT/CONFIG.HELI_DEPARTING)*90; // subindo (fuga)
     drawHeliArt(hx,hy,heliState);}
   for(const p of particles)R(p.x,p.y,3,3,p.col);
+  drawFloaters(); // Tarefa 6.5: feedback LOCAL (−9 s/+9 s/+50/captura/vida extra) — camada de efeitos
   ctx.restore();
   if(flashT>0){ctx.fillStyle='rgba(255,255,255,.35)';ctx.fillRect(0,0,W,H);}
-  // HUD
-  ctx.font='bold 40px Courier New';ctx.textAlign='center';ctx.fillStyle='#000';ctx.fillText(score,W/2+3,46);
-  ctx.fillStyle='#fff';ctx.fillText(score,W/2,43);
-  ctx.textAlign='left';ctx.font='26px Courier New';ctx.fillStyle='#000';
-  ctx.fillText('▲'.repeat(Math.max(0,lives)),14,40);
-  R(W-214,14,204,20,'#000');R(W-212,16,200,16,'#333');
-  R(W-212,16,200*Math.max(0,timeLeft/timeMax),16,timeLeft/timeMax>0.3?'#0c0':'#c00');
+  drawHUD(); // Tarefa 6.5: HUD 16-bit (SPEC §11.5) — vidas/fase/pontuação/relógio/barra + alerta ≤10 s
   drawMinimap(); // Tarefa 2.3: minimapa sincronizado (SPEC §5) — transformação única mmX/myFloor/myWorld
 }
 
@@ -2445,7 +2506,7 @@ function stepSim(dt){
     if(invulnT>0)invulnT-=dt;
     if(player.moving||thief.moving)animT+=dt;
     artT+=dt; // Tarefa 6.4: relógio de arte ambiente (congela em pausa junto com todo o resto)
-    updatePlayer(dt);updateThief(dt);updateHeli(dt);updateObstacles(dt);updateBonuses(dt);updateParticles(dt);
+    updatePlayer(dt);updateThief(dt);updateHeli(dt);updateObstacles(dt);updateBonuses(dt);updateParticles(dt);updateFloaters(dt); // Tarefa 6.5: floaters congelam em pausa (§11.5)
     const camTarget=clamp(player.x-W/2,0,WORLD_W-W);
     camX+=(camTarget-camX)*Math.min(1,dt*6);
     /* Ordem de desempate (SPEC §12): tempo zerado/fatal é resolvido ANTES de bônus/captura; captura
