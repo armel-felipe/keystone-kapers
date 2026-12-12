@@ -2,15 +2,27 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<title>Keystone Kapers 2D — Atari Style</title>
+<title>Keystone Kapers 2D — Perseguição 16-bit</title>
 <style>
   html,body{margin:0;height:100%;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden}
   canvas{image-rendering:pixelated;background:#6a5fd0}
-  #title{position:fixed;inset:0;background:rgba(10,5,40,.93);color:#fff;font-family:'Courier New',monospace;
-         display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:5}
-  #title h1{color:#f33;font-size:44px;text-shadow:3px 3px 0 #000;margin:0 0 10px}
-  #title p{font-size:16px;margin:4px;max-width:760px}
-  #title .blink{animation:b 1s infinite;color:#0f0;font-size:20px;margin-top:12px}
+  /* Tarefa 7.1 (SPEC §11.5): tela inicial 16-bit. As variáveis espelham MAT e são sincronizadas
+     do objeto MAT em runtime (syncMatVars, após a definição de MAT) — paleta estruturada como
+     fonte única; os valores abaixo são o fallback idêntico para o primeiro paint. */
+  :root{--m-navy0:#0a0f30;--m-navy1:#112288;--m-navy3:#4477ee;--m-petrol1:#1a3242;--m-petrol4:#639aab;
+        --m-metal2:#3a3a4a;--m-metal4:#c8c8d8;--m-ivory2:#f0f0f0;--m-gold2:#f0c020;--m-gold3:#ffe066;
+        --m-accent1:#881122;--m-accent2:#cc2233}
+  #title{position:fixed;inset:0;background:var(--m-navy0);color:var(--m-ivory2);font-family:'Courier New',monospace;
+         letter-spacing:.5px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:5;
+         background-image:repeating-linear-gradient(0deg,rgba(26,50,66,.35) 0 2px,transparent 2px 4px); /* scanlines sutis */
+         box-shadow:inset 0 0 0 4px var(--m-metal2),inset 0 0 0 8px var(--m-navy1),inset 0 0 0 10px #000}
+  #title h1{color:var(--m-gold3);font-size:44px;letter-spacing:6px;margin:0 0 6px;
+            text-shadow:3px 3px 0 var(--m-accent1),6px 6px 0 #000}
+  #title .sub{color:var(--m-petrol4);font-size:14px;letter-spacing:3px;margin:0 0 14px}
+  #title p{font-size:15px;margin:5px;max-width:780px;line-height:1.45}
+  #title p b{color:var(--m-gold2)}
+  #title .blink{animation:b 1s infinite;color:var(--m-gold2);font-size:20px;letter-spacing:2px;margin-top:14px;
+                text-shadow:2px 2px 0 #000}
   @keyframes b{50%{opacity:0}}
   #msg{position:fixed;top:34%;left:0;right:0;text-align:center;color:#ff0;font-family:'Courier New',monospace;
        font-size:30px;font-weight:bold;text-shadow:3px 3px 0 #000;z-index:4;pointer-events:none}
@@ -21,11 +33,10 @@
 <div id="msg"></div>
 <div id="title">
   <h1>KEYSTONE KAPERS</h1>
-  <p>Prédio 2D com <b>4 andares + cobertura</b>. Mundo com <b>scroll horizontal</b>: a câmera segue o policial e o <b>minimapa</b> mostra a extensão toda do mapa.</p>
-  <p><b>Escadas rolantes em zigzag</b>: 1 por andar, alternando de lado a cada fase (↑/↓ nelas). <b>1 elevador central autônomo</b>: circula sozinho entre os 4 andares (0→1→2→3→2→1→0); <b>↑ embarca</b> quando a cabine para no seu andar, <b>↓ sai</b> quando a cabine parar.</p>
-  <p><b>Carrinho</b> avança pelo chão e <b>quica fora do elevador</b>; <b>bola de praia</b> quica; <b>rádio</b> parado; <b>biplano</b> voa na altura da cabeça = <b>AGACHE (↓)</b>. Carrinho/bola/rádio = <b>SALTE (espaço)</b>.</p>
-  <p><b>💰 saco e 💎 joia: +50 pontos / +9 s</b> recuperam tempo (teto de 50 s; orçamento de 4 itens por tentativa). O ladrão foge só por escadas até a <b>cobertura</b> (helicóptero). Captura rende pontos conforme o tempo restante e a faixa de fase.</p>
-  <p><b>R = reiniciar · Esc = encerrar · P = pausa</b></p>
+  <p class="sub">PERSEGUIÇÃO 16-BIT · SHOPPING COM 4 ANDARES + COBERTURA</p>
+  <p><b>←/→</b> correr · <b>Espaço</b> saltar · <b>↓</b> agachar (ou descer escadas / sair do elevador) · <b>↑</b> subir escadas e embarcar no elevador com as portas abertas · <b>P</b> pausa · <b>R</b> reinicia · <b>Esc</b> encerra</p>
+  <p><b>50 s</b> por tentativa (alerta ≤ 10 s). Obstáculo comum: <b>−9 s</b> + 0,75 s de invulnerabilidade. <b>Biplano</b>: agache (↓) — em pé custa 1 vida. <b>Saco/joia</b>: +50 pts / +9 s (teto 50 s; máx. 4 por tentativa). <b>4 vidas</b>; vida extra a cada 10.000 pts.</p>
+  <p><b>Capture o ladrão</b> (contato no mesmo piso): 100×s nas fases 1–8 · 200×s nas 9–16 · 300×s nas 17+, em segundos restantes. O ladrão planeja a fuga: escadas, descidas e até o elevador. Na <b>cobertura</b> chama o <b>helicóptero</b> — capture-o antes do embarque concluir ou perderá 1 vida.</p>
   <p class="blink">&gt;&gt; PRESSIONE ENTER PARA COMEÇAR &lt;&lt;</p>
 </div>
 
@@ -850,6 +861,13 @@ const MAT={
   skin:  ['#8a5a3a','#c89060','#f0c090','#ffd9b0'],            // pele — rosto/mãos
   accent:['#5c0f1a','#881122','#cc2233','#ff5566'],            // acento vermelho — ladrão/perigo (interativo)
 };
+/* Tarefa 7.1 (SPEC §11.5): a tela inicial é DOM/CSS — sincroniza as variáveis CSS a partir de MAT
+   (fonte única da paleta). O CSS mantém os mesmos valores como fallback para o primeiro paint. */
+(function syncMatVars(){const rs=document.documentElement.style;
+  const map={'navy0':MAT.navy[0],'navy1':MAT.navy[1],'navy3':MAT.navy[3],'petrol1':MAT.petrol[1],
+    'petrol4':MAT.petrol[4],'metal2':MAT.metal[2],'metal4':MAT.metal[4],'ivory2':MAT.ivory[2],
+    'gold2':MAT.gold[2],'gold3':MAT.gold[3],'accent1':MAT.accent[1],'accent2':MAT.accent[2]};
+  for(const k in map)rs.setProperty('--m-'+k,map[k]);})();
 /* PAL: chaves de 1 caractere consumidas pelas matrizes SPR atuais (legado 16×16, substituídas na
    6.2). Valores mantidos idênticos aos anteriores (sprites não mudam) e agrupados por material,
    alinhados às rampas de MAT (k/h/H/m/M↔metal, w/W↔ivory, b/B/d↔navy, p/P↔wood, y/Y↔gold,
