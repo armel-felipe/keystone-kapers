@@ -74,8 +74,10 @@ test('T01: colisão com carrinho desconta 9s, não reseta', async ({ page }) => 
   const r = await page.evaluate(() => { window.KK.test.reset(); window.KK.test.setTime(30); window.KK.test.setLives(4);
     window.KK.test.placePlayer(300,0); window.KK.test.spawnObstacleProbe('cart',0,310);
     window.KK.test.step(0.016); window.KK.test.step(0.016);
-    return {t:window.KK.test.state().timeLeft, lives:window.KK.test.state().lives, level:window.KK.test.state().level};});
+    const s=window.KK.test.state();
+    return {t:s.timeLeft, lives:s.lives, level:s.level, px:s.player.x};});
   expect(Math.round(r.t)).toBe(21); expect(r.lives).toBe(4); expect(r.level).toBe(1);
+  expect(r.px).toBe(300); // SPEC §13 T01: "mesma posição/fase, sem reset" — colisão comum não reposiciona o policial
 });
 
 test('T02: contato prolongado com rádio só penaliza uma vez até separar', async ({ page }) => {
@@ -1355,5 +1357,71 @@ test('T20b: introdução gradual segue a tabela §10 (bolas→rádios→carrinho
   expect(r[3].carts).toBeGreaterThan(0); // fase 3: introduz carrinhos
   expect(r[4].planes).toBeGreaterThan(0);// fase 4: introduz biplanos
   expect(r[5].highBalls).toBeGreaterThan(0); // fase 5: introduz bolas altas
+  expect(errors).toEqual([]);
+});
+
+/* T23 (SPEC §13): "Abrir HTML offline e redimensionar | Sem requisições externas, sem distorção, arte pixelada legível".
+   Afirmas: zero requisições http/https (single-file zero-dependencies), image-rendering:pixelated, e buffer lógico
+   640×480 inalterado ao redimensionar a viewport (canvas não distorce/colapsa). */
+test('T23: abrir offline sem requisições externas; redimensionar sem distorção', async ({page})=>{
+  const external=[];
+  page.on('request',req=>{
+    const url=req.url();
+    if(url.startsWith('http:')||url.startsWith('https:'))external.push(url);
+  });
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  // (1) Zero requisições externas: o jogo é autocontido (file:// + inline), nada de rede.
+  expect(external).toEqual([]);
+  // (2) Arte pixelada legível: image-rendering:pixelated no canvas (sem suavização/blur).
+  const rendering=await page.evaluate(()=>getComputedStyle(document.getElementById('cv')).imageRendering);
+  expect(rendering).toBe('pixelated');
+  // (3) Redimensionar não distorce: buffer lógico fixo 640×480, canvas visível após resize extremo.
+  const before=await page.evaluate(()=>{const cv=document.getElementById('cv');return{w:cv.width,h:cv.height};});
+  expect(before).toEqual({w:640,h:480});
+  await page.setViewportSize({width:320,height:200});
+  await page.setViewportSize({width:1280,height:800});
+  const after=await page.evaluate(()=>{const cv=document.getElementById('cv');return{w:cv.width,h:cv.height,cw:cv.clientWidth,ch:cv.clientHeight};});
+  expect(after.w).toBe(640);            // buffer interno NÃO muda com a viewport (sem distorção de resolução)
+  expect(after.h).toBe(480);
+  expect(after.cw).toBeGreaterThan(0); // canvas permanece visível (não colapsa)
+  expect(after.ch).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+/* T24 (SPEC §13): "Jogar vários níveis e reiniciar | Controles, áudio, mapa e HUD estáveis; sem acúmulo indevido de entidades".
+   Afirmas: atravessar níveis 1–8 + reiniciar repetidamente mantém contagens de entidades BOUNDED (sem vazamento/
+   acúmulo entre tentativas) e state() coerente (level/lives/timeLeft válidos) a cada transição. */
+test('T24: jogar vários níveis e reiniciar sem acúmulo indevido de entidades', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(11); T.freeze(true); T.setLives(4);
+    let maxObstacles=0,maxBonuses=0,statesOk=true;
+    for(let lv=1;lv<=8;lv++){
+      T.setLevel(lv);
+      const s=T.state();
+      maxObstacles=Math.max(maxObstacles,s.obstacles.length);
+      maxBonuses=Math.max(maxBonuses,s.bonuses.length);
+      if(!(s.level>=1)||!(s.lives>=0)||!(s.timeLeft>0))statesOk=false;
+    }
+    // Reiniciar repetidamente: contagens permanecem bounded (sem acúmulo entre tentativas).
+    for(let i=0;i<10;i++){ T.reset(); const s=T.state();
+      maxObstacles=Math.max(maxObstacles,s.obstacles.length);
+      maxBonuses=Math.max(maxBonuses,s.bonuses.length);
+    }
+    T.freeze(false);
+    return {maxObstacles,maxBonuses,statesOk};
+  });
+  // Sem acúmulo: obstáculos bounded (pool de spawn por nível), não crescem indefinidamente.
+  expect(r.maxObstacles).toBeGreaterThan(0);        // não-vazio (não é vacuous)
+  expect(r.maxObstacles).toBeLessThanOrEqual(40);  // teto generoso; spawn bounded por level/pool
+  expect(r.maxBonuses).toBeLessThanOrEqual(4);     // orçamento de itens 4/tentativa (ITEM_BUDGET)
+  expect(r.statesOk).toBe(true);                    // state() coerente após cada transição de nível
   expect(errors).toEqual([]);
 });

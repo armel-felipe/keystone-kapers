@@ -2598,6 +2598,15 @@ window.KK.test = {
   },
   setThiefVisible(v){ thiefVisible=!!v; },
   setElevProbe(y){ elev.y=y; }, // semeia a posição contínua da cabine p/ testes de exibição (máquina de estados autônoma: Tarefa 3.1)
+  /* Contagem de entidades (T24, SPEC §13): partículas/floaters/contatos/passageiros NÃO entram no
+     snapshot() (são transitórios de tentativa). Probe de contagem para provar ausência de acúmulo
+     indevido ao atravessar níveis/reinícios — mesma fonte dos arrays reais do jogo. */
+  entityCountsProbe(){ return { obstacles:obstacles.length, bonuses:bonuses.length,
+    particles:particles.length, floaters:floaters.length, contacts:contactIds.size,
+    passengers:elev.passengers.length }; },
+  /* Grafo de áudio (T24, SPEC §13): se o AudioContext existe e o ganho da sirene (feedback de
+     proximidade §11.5). Áudio real do jogo — sem mock. */
+  audioProbe(){ return { ac:!!AC, siren:sirenGain?sirenGain.gain.value:null }; },
 };
 /* Snapshot defensivo (Tarefa 4.2): `heliState` agora EXISTE (máquina de estados da Tarefa 4.2) —
    exposto em heli.state. A guarda `typeof` fica como proteção barata contra refactors futuros.
