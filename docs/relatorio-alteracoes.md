@@ -1,7 +1,7 @@
 # Relatório de alterações — Keystone Kapers 16-bit (v1.0-16bit)
 
 Data: 2026-12-12 · Branch: `feat/16bit-evolution` · Base: `d67f701` (protótipo original) → `v1.0-16bit`
-Escopo: 23 commits (`git log --oneline d67f701..HEAD`), suíte Playwright 43/43 verde, `kk.html` single-file zero-dependências, UI pt-BR.
+Escopo: 26 commits (`git log --oneline d67f701..v1.0-16bit`), suíte Playwright 43/43 verde, `kk.html` single-file zero-dependências, UI pt-BR.
 
 ## 1. Visão geral
 
@@ -144,8 +144,7 @@ Do ledger de decisões (`.superpowers/sdd/2026-12-10-keystone-kapers-16bit/progr
 - **Curva de dificuldade:** bandas intermediárias desviam da tabela §10 (carrinho 135 em L13–16 vs banda 120–130;
   ladrão 166–170 em L9–12 vs 160) — âncoras vinculantes mantidas; reconciliação estrita fica para um futuro pass de
   calibração. T20 tem lacuna de vacuidade para planes/balls/radios (guarda só `nCarts>0`).
-- **Arte/perf:** hitbox do biplano 52 px vs sprite 48 px (2 px/lado desfavorável ao jogador, documentado); dither do
-  céu recalculado por frame; custo per-frame das escadas (~300 fillRect×4) não medido; sem benchmark de FPS/memória
+- **Arte/perf:** dither do céu recalculado por frame; custo per-frame das escadas (~300 fillRect×4) não medido; sem benchmark de FPS/memória
   para o claim §11.6; `endGame()` deixa a geometria de escadas do nível anterior atrás do overlay; 4 CSS vars
   syncadas sem uso; cor do scanline hardcoded; stacking de floaters "+1 VIDA" sobreposto; floater "+1 VIDA" apagado
   no caminho de captura (narrow); comentários stale em dois pontos (header "CACHÊ OFFSCREEN", `draw()`).
