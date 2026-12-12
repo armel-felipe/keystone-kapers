@@ -1880,70 +1880,15 @@ thief:{
   ],
 },
 
-cart:[
-".kkkkkkkkkkkkkk.",
-".wwwwwwwwwwwwww.",
-".w.w.w.w.w.w.w.w",
-".wwwwwwwwwwwwww.",
-".W.W.W.W.W.W.W.W",
-".WWWWWWWWWWWWWW.",
-".w.w.w.w.w.w.w.w",
-".mmmmmmmmmmmmmm.",
-"..kk........kk..",
-"..kk........kk.."],
-ballA:[
-"..rryy..",
-".rRyyYy.",
-"rRRyyYYr",
-"RRrryyYY",
-"RRrryyYY",
-"rRRyyYYr",
-".RRYYRR.",
-"..RRYY.."],
-radio:[
-"............m...",
-".kkkkkkkkkkkkkk.",
-".pppppppppppppp.",
-".pkkkkkkpppyyyy.",
-".pkkkkkkpppyyyy.",
-".pkkkkkkpppyyyy.",
-".pppppppppppppp.",
-".PPPPPPPPPPPPPP.",
-".pppppppppppppp.",
-".kkkkkkkkkkkkkk."],
-plane:[
-"rr..............",
-"rrkkkkkkkkkkkk..",
-".RRrrrrrrrrrrrrm",
-"..mmmmmmmmmmmm..",
-".....k......k...",
-"....kk......kk.."],
-bag:[
-"..yyyy..",
-".y....y.",
-"yy....yy",
-"yyyyyyyy",
-"yyyyyyyy",
-".yyyyyy.",
-"..YYYY..",
-"..YYYY.."],
-jewel:[
-"...cc...",
-"..cccc..",
-".cccccc.",
-"cccccccc",
-".cccccc.",
-"..cccc..",
-"...cc...",
-"........"],
-heli:[
-"..kkkkkkkkkk..",
-".kkkkkkkkkkkk.",
-"kkkkkkkkkkkkkk",
-".kk..kkkk..kk.",
-"..k........k.."]
+/* Tarefa 6.4: os antigos matrices 16×16 de obstáculos/itens/héli (cart/ballA/radio/plane/bag/jewel/heli)
+   foram substituídos por funções de desenho proceduais mais detalhadas (ver seção "TAREFA 6.4" abaixo).
+   SPR mantém apenas os sprites de PERSONAGEM (officer/thief, Tarefa 6.2). */
 };
 let animT=0; // atualizar em loop(): animT+=dt quando em movimento
+/* Tarefa 6.4: relógio de ARTE ambiente (escadas rolantes, rotor do héli, brilho de itens, rodas/hélice).
+   Avança SOMENTE dentro da guarda de pausa de stepSim (§11.5: "animações congeladas na pausa") — congela
+   junto com relógio/física/cabine; determinístico sob o relógio semeado dos testes (T.step). */
+let artT=0;
 /* Tarefa 6.2 (SPEC §11.4): seleção de pose + ESPELHAMENTO pela direção real (flip=dir<0), não
    flip=false sempre. Policial: idle/corrida(6)/salto/subida(escada)/queda/agachado/impacto/captura.
    Ladrão: espera/corrida(6)/viagem(escada)/embarque(elevador); postura distinta (curvada, listrada).
@@ -2004,25 +1949,237 @@ function rebuildBackground(){
   try{
     bgCtx.setTransform(1,0,0,1,0,0);
     bgCtx.clearRect(0,0,WORLD_W,H);
-    for(let f=0;f<IN;f++){drawFloorBG(f);
-      R(ELEV_X-26,line(f)-2,52,3,'rgba(217,195,74,.6)');}           // marca do elevador (estática)
+    for(let f=0;f<IN;f++)drawFloorBG(f);
     drawRoofBG(); // Tarefa 6.3: céu/skyline/mureta/ventilação/heliporto (substitui laje+blocks avulsos)
-    for(const s of stairs){const rx=s.lowerX,sg=rx<ELEV_X?1:-1;         // escadas rolantes (zigzag)
-      for(let i=0;i<8;i++){
-        R(rx+sg*(14-i*3.5)-6,line(s.from)-i*9.5,12,2,'#ee8');R(rx+sg*(14-i*3.5)-6,line(s.from)-i*9.5+2,12,2,'#cc4');}}
-    R(ELEV_X-28,HUD,3,line(IN-1)-HUD+6,'#666');R(ELEV_X+26,HUD,3,line(IN-1)-HUD+6,'#666'); // trilhos
+    /* Tarefa 6.4: escadas rolantes (agora ANIMADAS via drawStairsArt em draw()) e estrutura/trilhos do
+       elevador (agora via drawElevBack/drawElevFront) saíram do cache — são dinâmicos. O cache fica só
+       com o estático por fase (§11.6): paredes/vitrines/piso/telhado. */
   }finally{ctx=main;} // restaura o contexto principal (sempre, mesmo com exceção)
 }
 function ensureBackground(){if(bgLevel!==level){rebuildBackground();bgLevel=level;}}
+/* ============ TAREFA 6.4 — SPRITES 16-BIT: OBSTÁCULOS, ITENS, ELEVADOR, ESCADAS, HÉLICE (SPEC §11.3/§11.4) ============
+   Tudo desenhado por FUNÇÕES proceduais (spec §11.4 admite "funções ou matrizes de pixel"), consumindo as
+   RAMPA DE MAT (sem hex avulso) e o helper R()/ctx. Animações usam `artT` (relógio de arte, congela em
+   pausa) ou estado determinístico da sim (o.x/o.spin/o.t/elev.t/heliT). Geometria de colisão RESPEITADA:
+   cada obstáculo é desenhado dentro/na MESMA caixa {hit} usada em checkCollisions (ver comentário do
+   biplano: hit w=52 — arte desenhada para casar com 52). Camadas (§11.6): estrutura+portas atrás dos
+   personagens (drawElevBack) e folhas frontais na frente (drawElevFront) — personagem A BORDO fica atrás
+   da porta; quem passa pelo corredor fica na frente. */
+/* ---- utilitários de forma ---- */
+function diagLine(x0,y0,x1,y1,col,th){ // diagonal pixelada (blocos th×th) — corrimão/laterais das escadas
+  const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0));
+  for(let i=0;i<=n;i++){const t=n?i/n:0;R(lerp(x0,x1,t),lerp(y0,y1,t),th,th,col);}
+}
+function drawWheelArt(cx,cy,r,ang){ // roda com raio r e raios girando (ang = distância/raio)
+  ctx.fillStyle=MAT.metal[0];ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fill();      // pneu
+  ctx.fillStyle=MAT.metal[2];ctx.beginPath();ctx.arc(cx,cy,r*0.45,0,Math.PI*2);ctx.fill(); // cubo
+  ctx.strokeStyle=MAT.metal[3];ctx.lineWidth=1;                                             // raios girando
+  for(const a of[ang,ang+Math.PI/2]){ctx.beginPath();
+    ctx.moveTo(cx-Math.cos(a)*r*0.8,cy-Math.sin(a)*r*0.8);ctx.lineTo(cx+Math.cos(a)*r*0.8,cy+Math.sin(a)*r*0.8);ctx.stroke();}
+}
+/* ---- CARRINHO (§11.4): cesto aramado, cabo, estrutura metálica, 4 rodas sugeridas, reflexo, rodas girando ----
+   hit {w:40,h:28}: desenhado dentro de x±20, de L-28 (topo) até L (pés). */
+function drawCartArt(x,L,o){
+  const dir=o.dir||1,wr=4,wy=L-wr-1,ang=(o.x||0)/wr; // rotação ∝ distância percorrida (determinístico)
+  drawWheelArt(x-dir*13,wy,wr,ang);drawWheelArt(x+dir*13,wy,wr,ang);      // rodas (par visível)
+  drawWheelArt(x-dir*13+dir*2,wy-1,wr-1,ang);drawWheelArt(x+dir*13+dir*2,wy-1,wr-1,ang); // par traseiro (profundidade)
+  R(x-16,L-9,32,2,MAT.metal[2]);R(x-16,L-9,32,1,MAT.metal[3]);            // estrutura/base metálica
+  R(x-15,L-9,2,6,MAT.metal[1]);R(x+13,L-9,2,6,MAT.metal[1]);              // pernas
+  const topY=L-26;                                                          // cesto aramado (trapézio, malha)
+  for(let yy=topY;yy<L-10;yy++){const t=(yy-topY)/(L-10-topY),half=lerp(17,13,t);
+    R(x-half,yy,half*2,1,MAT.metal[2]);                                       // fios horizontais
+    for(const s of[-1,1])R(x+s*half,yy,1,1,MAT.metal[3]);                       // bordas laterais (contorno do cesto)
+  }
+  for(let i=-3;i<=3;i++){const tx=i/3.5;for(let yy=topY;yy<L-10;yy++){const t=(yy-topY)/(L-10-topY);R(x+tx*lerp(17,13,t),yy,1,1,MAT.metal[1]);}} // fios verticais (declives)
+  R(x-18,topY-2,36,2,MAT.metal[4]);                                              // aro superior (realce)
+  ctx.fillStyle='rgba(255,255,255,.14)';ctx.fillRect(x-12,topY+1,3,11);             // reflexo no arame
+  R(x+dir*17,topY-5,dir*5,2,MAT.metal[3]);R(x+dir*21,topY-6,2,8,MAT.metal[3]);     // cabo (lado da direção)
+  R(x+dir*21,topY-6,2,2,MAT.metal[4]);
+}
+/* ---- BOLA (§11.4): esfera com gomos coloridos, iluminação, rotação, sombra proporcional à altura ----
+   hit {w:18,h:18} (raio 9): esfera de raio 9 centrada em cy=L-pose.hc (MESMA geometria da colisão). */
+function drawBallArt(x,L,o){
+  const hc=o.pose?o.pose.hc:9,cy=L-hc,r=9,spin=o.spin||0;
+  const hAbove=Math.max(0,hc-9),sw=Math.round(14+hAbove*0.5),so=Math.max(0.08,0.30-hAbove*0.018); // sombra ∝ altura
+  ctx.fillStyle=`rgba(0,0,0,${so.toFixed(3)})`;ctx.beginPath();ctx.ellipse(x,L-1,sw/2,2.5,0,0,Math.PI*2);ctx.fill();
+  ctx.save();ctx.beginPath();ctx.arc(x,cy,r,0,Math.PI*2);ctx.clip();               // gomos: faixas que rolam (rotação)
+  const cols=[MAT.accent[2],MAT.gold[2],MAT.petrol[4],MAT.ivory[2]],bw=r*2/4,off=((spin*4)%bw+bw)%bw;
+  for(let i=-1;i<5;i++){ctx.fillStyle=cols[((i%4)+4)%4];ctx.fillRect(x-r+i*bw+off-bw,cy-r,bw+1,r*2);}
+  const g=ctx.createRadialGradient(x-3,cy-3,1,x,cy,r);                              // iluminação esférica
+  g.addColorStop(0,'rgba(255,255,255,.55)');g.addColorStop(0.55,'rgba(255,255,255,0)');g.addColorStop(1,'rgba(0,0,0,.28)');
+  ctx.fillStyle=g;ctx.fillRect(x-r,cy-r,r*2,r*2);ctx.restore();
+  ctx.strokeStyle='rgba(0,0,0,.35)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,cy,r,0,Math.PI*2);ctx.stroke(); // contorno
+}
+/* ---- RÁDIO (§11.4): gabinete de madeira, mostrador, alto-falante, botões; contorno bem distinto ----
+   hit {w:40,h:28}: gabinete ocupa x±20, L-28..L. Contorno escuro de 1px garante leitura contra o fundo. */
+function drawRadioArt(x,L,o){
+  const w=40,h=28,x0=x-w/2,topY=L-h;
+  R(x0-1,topY-1,w+2,h+1,MAT.wood[0]);                                                // contorno distinto
+  R(x0,topY,w,h,MAT.wood[2]);R(x0,topY,w,2,MAT.wood[4]);R(x0,topY+h-3,w,3,MAT.wood[1]); // gabinete + luz/sombra
+  R(x0,topY,2,h,MAT.wood[3]);R(x0+w-2,topY,2,h,MAT.wood[1]);                           // laterais
+  R(x0+3,topY+5,17,17,MAT.wood[1]);                                                      // recorte do alto-falante
+  for(let gy=0;gy<4;gy++)for(let gx=0;gx<4;gx++)R(x0+5+gx*4,topY+7+gy*4,2,2,MAT.wood[0]);   // grelha (furos)
+  ctx.fillStyle=MAT.ivory[2];ctx.beginPath();ctx.arc(x0+29,topY+12,6,0,Math.PI*2);ctx.fill(); // mostrador
+  ctx.strokeStyle=MAT.wood[0];ctx.lineWidth=1;ctx.beginPath();ctx.arc(x0+29,topY+12,6,0,Math.PI*2);ctx.stroke();
+  for(let i=0;i<6;i++){const a=i*Math.PI/3;R(x0+29+Math.cos(a)*5-0.5,topY+12+Math.sin(a)*5-0.5,1,1,MAT.wood[0]);} // marcações
+  ctx.strokeStyle=MAT.accent[2];ctx.beginPath();ctx.moveTo(x0+29,topY+12);ctx.lineTo(x0+32,topY+9);ctx.stroke();    // ponteiro
+  R(x0+24,topY+21,5,4,MAT.accent[2]);R(x0+31,topY+21,5,4,MAT.gold[2]);                      // botões
+  R(x0+w-4,topY-6,1,6,MAT.metal[3]);R(x0+w-5,topY-7,3,2,MAT.metal[4]);                       // antena
+}
+/* ---- BIPLANO (§11.4): fuselagem, duas asas, cauda, hélice animada, contraste forte com fundo ----
+   hit {w:52,h:14}: a arte é desenhada para CASAR com a caixa de colisão 52×14 (base=L-pose.base, topo=base-14).
+   Divergência 52(hit) vs 48(sprite antigo) RESOLVIDA: desenho procedural ocupa os 52px reais do hit. */
+function drawPlaneArt(x,L,o){
+  const dir=o.dir||1,base=L-(o.pose?o.pose.base:34),cy=base-7; // cy = centro da caixa 14px (hit h=14)
+  R(x-24,cy-4,48,8,MAT.accent[2]);R(x-24,cy-4,48,2,MAT.accent[3]);R(x-24,cy+2,48,2,MAT.accent[0]); // fuselagem (contraste)
+  R(x+dir*22,cy-3,dir*4,6,MAT.metal[3]);                                                      // nariz
+  const pb=Math.abs(Math.sin(artT*25));                                                             // hélice animada (disco vertical)
+  ctx.fillStyle=`rgba(220,220,235,${(0.22+0.5*pb).toFixed(3)})`;ctx.fillRect(x+dir*26-1,cy-8,2,16);
+  R(x+dir*26-1,cy-1,2,2,MAT.metal[4]);                                                                // cubo da hélice
+  R(x-10,cy-11,26,3,MAT.ivory[2]);R(x-10,cy-11,26,1,MAT.ivory[3]);                                       // asa superior
+  R(x-8,cy+6,22,3,MAT.ivory[1]);                                                                             // asa inferior
+  R(x-8,cy-8,1,14,MAT.metal[2]);R(x+12,cy-8,1,14,MAT.metal[2]);R(x+2,cy-8,1,14,MAT.metal[1]);                 // cabines/estrutos
+  R(x-dir*24,cy-10,dir*7,3,MAT.accent[2]);R(x-dir*24,cy-10,2,10,MAT.accent[1]);                                // empenagem vertical (cauda)
+  R(x-dir*26,cy-2,dir*7,3,MAT.ivory[1]);                                                                             // estabilizador horizontal
+  R(x+dir*6,cy-7,7,4,MAT.petrol[4]);R(x+dir*6,cy-7,7,1,MAT.ivory[3]);                                                  // para-brisa/cockpit
+  R(x-6,cy+9,2,3,MAT.metal[1]);R(x+6,cy+9,2,3,MAT.metal[1]);R(x-9,cy+12,7,2,MAT.metal[0]);R(x+4,cy+12,7,2,MAT.metal[0]); // trem de pouso
+}
+/* ---- ITENS (§11.4) ---- */
+/* SACO: tecido, amarração, volume, brilho discreto de coleta. Silhueta ARREDONDADA (≠ joia angular). */
+function drawBagArt(x,L,t){
+  const topY=L-16;
+  R(x-8,topY+6,16,10,MAT.gold[1]);R(x-9,topY+9,18,5,MAT.gold[1]);R(x-8,topY+6,16,2,MAT.gold[2]); // corpo (volume)
+  R(x-8,topY+14,16,2,MAT.gold[0]);                                                                     // sombra da base
+  R(x-5,topY+7,1,9,MAT.gold[0]);R(x+4,topY+7,1,9,MAT.gold[0]);                                              // vincos do tecido
+  R(x-3,topY+2,6,5,MAT.gold[2]);R(x-4,topY+4,8,2,MAT.wood[2]);R(x-2,topY,4,3,MAT.wood[3]);                    // pescoço + amarração + nó
+  const tw=Math.sin(t*3)*0.5+0.5;ctx.fillStyle=`rgba(255,247,192,${(0.25+0.5*tw).toFixed(3)})`;                 // brilho discreto
+  ctx.fillRect(x+5,topY+3,2,2);ctx.fillRect(x+6,topY+2,1,1);
+}
+/* JOIA: facetas, reflexos, brilho animado; silhueta ANGULAR (diamante) ≠ saco. Paleta petrol (fria) ≠ saco (quente). */
+function drawJewelArt(x,L,t){
+  const cy=L-11,tw=Math.sin(t*4)*0.5+0.5;
+  ctx.fillStyle=MAT.petrol[2];ctx.beginPath();                                                                  // corpo (brilho + pavimento)
+  ctx.moveTo(x-8,cy-2);ctx.lineTo(x-4,cy-9);ctx.lineTo(x+4,cy-9);ctx.lineTo(x+8,cy-2);ctx.lineTo(x,cy+9);ctx.closePath();ctx.fill();
+  ctx.fillStyle=MAT.petrol[4];ctx.beginPath();ctx.moveTo(x-4,cy-9);ctx.lineTo(x,cy-2);ctx.lineTo(x-8,cy-2);ctx.closePath();ctx.fill(); // faceta coroa esq.
+  ctx.beginPath();ctx.moveTo(x+4,cy-9);ctx.lineTo(x,cy-2);ctx.lineTo(x+8,cy-2);ctx.closePath();ctx.fill();          // faceta coroa dir.
+  ctx.fillStyle=MAT.petrol[1];ctx.beginPath();ctx.moveTo(x-8,cy-2);ctx.lineTo(x,cy+9);ctx.lineTo(x,cy-2);ctx.closePath();ctx.fill(); // faceta pavimento
+  ctx.fillStyle=MAT.ivory[2];R(x-4,cy-9,8,2);                                                                             // mesa (topo) reflexivo
+  ctx.strokeStyle=MAT.petrol[0];ctx.lineWidth=1;ctx.beginPath();                                                              // contorno
+  ctx.moveTo(x-8,cy-2);ctx.lineTo(x-4,cy-9);ctx.lineTo(x+4,cy-9);ctx.lineTo(x+8,cy-2);ctx.lineTo(x,cy+9);ctx.closePath();ctx.stroke();
+  ctx.fillStyle=`rgba(255,255,255,${(0.4+0.6*tw).toFixed(3)})`;ctx.fillRect(x-3,cy-7,2,2);                                        // brilho animado
+  ctx.fillRect(x-5,cy-6,1,1);ctx.fillRect(x-1,cy-8,1,1);
+}
+/* ---- HELICÓPTERO (§11.4/§8): cabine, vidro, fuselagem, rotor principal+cauda, trem de pouso, porta, sombra ----
+   Estados (heliState) mudam posição (hy em draw()) e porta (aberta em BOARDING). Rotores giram via artT. */
+function drawHeliArt(hx,hy,state){
+  const RL=line(ROOF),hAbove=Math.max(0,RL-hy);
+  const sw=Math.max(12,44-hAbove*0.35),so=Math.max(0.10,0.35-hAbove*0.004);            // sombra no telhado ∝ altura
+  ctx.fillStyle=`rgba(0,0,0,${so.toFixed(3)})`;ctx.beginPath();ctx.ellipse(hx,RL-1,sw/2,3,0,0,Math.PI*2);ctx.fill();
+  R(hx-40,hy+6,20,4,MAT.navy[1]);R(hx-40,hy+6,20,1,MAT.navy[3]);                       // boom de cauda
+  const tr=Math.sin(artT*40);ctx.strokeStyle=MAT.metal[3];ctx.lineWidth=2;                // rotor de cauda (girando)
+  ctx.beginPath();ctx.moveTo(hx-40,hy+2-tr*6);ctx.lineTo(hx-40,hy+10+tr*6);ctx.stroke();
+  R(hx-40,hy+4,2,10,MAT.metal[2]);                                                          // aleta de cauda
+  R(hx-22,hy,44,16,MAT.navy[1]);R(hx-22,hy,44,3,MAT.navy[3]);R(hx-22,hy+13,44,3,MAT.navy[0]); // fuselagem
+  R(hx+18,hy+2,5,12,MAT.navy[2]);R(hx+21,hy+4,2,8,MAT.navy[3]);                                // nariz arredondado
+  R(hx-22,hy+8,44,2,MAT.accent[2]);                                                                    // faixa de acento
+  R(hx+6,hy+3,13,8,MAT.petrol[4]);R(hx+6,hy+3,13,2,MAT.ivory[2]);                                          // vidro/cabine
+  if(state==='BOARDING'){R(hx-15,hy+4,11,12,MAT.petrol[0]);R(hx-15,hy+4,11,1,MAT.metal[3]);R(hx-4,hy+4,3,12,MAT.navy[2]);} // porta aberta (embarque)
+  else{R(hx-15,hy+4,11,12,MAT.navy[2]);R(hx-15,hy+4,11,1,MAT.navy[3]);R(hx-7,hy+9,2,2,MAT.metal[3]);}          // porta fechada
+  const mr=Math.sin(artT*30);ctx.strokeStyle=MAT.metal[2];ctx.lineWidth=2;                                   // rotor principal (girando)
+  ctx.beginPath();ctx.moveTo(hx-28-mr*8,hy-3);ctx.lineTo(hx+28+mr*8,hy-3);ctx.stroke();
+  R(hx-2,hy-5,4,4,MAT.metal[3]);R(hx-1,hy-6,2,1,MAT.metal[4]);                                                      // cubo do rotor
+  R(hx-14,hy+16,2,5,MAT.metal[2]);R(hx+10,hy+16,2,5,MAT.metal[2]);R(hx-18,hy+21,36,2,MAT.metal[3]);R(hx-18,hy+21,36,1,MAT.metal[4]); // trem de pouso (skids)
+}
+/* ---- ELEVADOR (§11.3): caixa arquitetônica, portas de duas folhas, painel, indicação andar/direção ---- */
+function elevDockedFloor(){return (elev.phase==='OPEN'||elev.phase==='OPENING'||elev.phase==='CLOSING')?elev.stop:-1;}
+/* CAMADA TRASEIRA: fuste do poço + interior da cabine (luz/piso/painel) no piso atracadado. ATRÁS dos personagens. */
+function drawElevBack(){
+  const cx=ELEV_X,shaftTop=line(IN-1)-44,shaftBot=line(0)+2,shaftH=shaftBot-shaftTop;
+  R(cx-30,shaftTop,60,shaftH,'#07070d');                                                    // fuste (vão escuro)
+  R(cx-33,shaftTop,3,shaftH,MAT.metal[2]);R(cx+30,shaftTop,3,shaftH,MAT.metal[2]);              // colunas metálicas
+  R(cx-33,shaftTop,1,shaftH,MAT.metal[4]);R(cx+32,shaftTop,1,shaftH,MAT.metal[0]);              // luz/sombra das colunas
+  R(cx-33,shaftTop,66,3,MAT.metal[3]);R(cx-33,shaftTop,66,1,MAT.metal[4]);                      // viga superior
+  const docked=elevDockedFloor();
+  for(let f=0;f<IN;f++)if(f===docked){                                                          // interior da cabine (piso atracadado)
+    const fy=line(f),top=fy-40;
+    R(cx-24,top,48,40,'#12121c');                                                                  // fundo da cabine
+    R(cx-24,top,4,40,MAT.metal[1]);R(cx+20,top,4,40,MAT.metal[1]);                                      // painéis laterais
+    R(cx-24,top,1,40,MAT.metal[3]);R(cx+23,top,1,40,MAT.metal[0]);
+    R(cx-14,top+2,28,3,MAT.gold[3]);R(cx-14,top+2,28,1,MAT.gold[4]);                                        // luz de teto
+    ctx.fillStyle='rgba(255,224,102,.08)';ctx.fillRect(cx-24,top,48,40);
+    R(cx-24,fy-18,48,2,MAT.metal[3]);R(cx-24,fy-18,48,1,MAT.metal[4]);                                        // corrimão interno
+    R(cx-24,fy-3,48,3,MAT.metal[2]);R(cx-24,fy-3,48,1,MAT.metal[4]);                                              // piso da cabine
+  }
+}
+/* CAMADA FRONTAL: folhas das portas (duas folhas animadas) + moldura + indicador. NA FRENTE dos personagens —
+   folha fechada esconde quem está A BORDO; quem passa no corredor é desenhado depois (na frente). */
+function drawElevFront(){
+  const cx=ELEV_X,docked=elevDockedFloor();
+  /* Espaldres do fuste: painéis fixos entre os vãos das portas — o fuste lê-se como caixa arquitetônica
+     e o passageiro em trânsito (MOVING) fica sempre atrás da camada frontal (nada de "passagem invisível"). */
+  for(let f=0;f<IN-1;f++){const gy=line(f+1),gh=line(f)-40-gy;
+    R(cx-30,gy,60,gh,'#10101a');R(cx-30,gy,60,1,MAT.metal[1]);R(cx-30,gy+gh-1,60,1,MAT.metal[0]);}
+  const doorOpen=elev.phase==='OPEN'?1:elev.phase==='OPENING'?Math.min(1,elev.t/CONFIG.ELEV_OPEN)
+    :elev.phase==='CLOSING'?Math.max(0,1-elev.t/CONFIG.ELEV_CLOSE):0;
+  for(let f=0;f<IN;f++){
+    const fy=line(f),dTop=fy-40,dH=40,open=(f===docked)?doorOpen:0,leaf=Math.round(26*(1-open));
+    if(leaf>0){                                                                                                        // duas folhas metálicas (recolhem às laterais)
+      R(cx-26,dTop+2,leaf,dH-4,MAT.metal[2]);R(cx-26,dTop+2,leaf,1,MAT.metal[4]);R(cx-26,dTop+2,1,dH-4,MAT.metal[3]);
+      R(cx+26-leaf,dTop+2,leaf,dH-4,MAT.metal[2]);R(cx+26-leaf,dTop+2,leaf,1,MAT.metal[4]);R(cx+25,dTop+2,1,dH-4,MAT.metal[1]);
+      if(open<0.05){R(cx-1,dTop+2,2,dH-4,MAT.metal[0]);R(cx-26,dTop+20,52,1,MAT.metal[1]);} // seam central + faixa quando fechadas
+    }
+    R(cx-28,dTop-3,56,3,MAT.metal[3]);R(cx-28,dTop-3,56,1,MAT.metal[4]);                          // moldura: verga
+    R(cx-28,dTop,2,dH,MAT.metal[2]);R(cx+26,dTop,2,dH,MAT.metal[2]);                                            // batentes
+  }
+  /* Indicador de andar + direção (carry-forward: "1º–4º andar", não índice cru 0–3). Segue a cabine. */
+  const iy=elev.y;
+  R(cx-62,iy-27,28,32,'#0c0c14');R(cx-62,iy-27,28,1,MAT.metal[3]);R(cx-62,iy+4,28,1,MAT.metal[0]);
+  ctx.font='bold 11px Courier New';ctx.textAlign='center';ctx.fillStyle=MAT.gold[3];
+  ctx.fillText((elev.stop+1)+'º',cx-48,iy-13);                                                                             // andar (1º–4º)
+  ctx.font='bold 8px Courier New';ctx.fillStyle=MAT.ivory[1];ctx.fillText('andar',cx-48,iy-3);
+  ctx.font='bold 11px Courier New';ctx.fillStyle=elev.dir>0?MAT.gold[4]:elev.dir<0?MAT.accent[3]:MAT.metal[3];
+  ctx.fillText(elev.dir>0?'▲':elev.dir<0?'▼':'—',cx-48,iy-22);                                                    // direção
+  ctx.textAlign='left';
+}
+/* ---- ESCADAS (§11.3): degraus estriados, laterais metálicas, corrimão, guarda-corpo, patamares ----
+   Inclinação DESENHADA entre os MESMES endpoints da física: base (rx+14sg, line(from)) → topo (rx-14sg, line(to)).
+   Degraus animados com movimento contínuo (artT) e máscara da estrutura; patamares inferior/superior legíveis.
+   NÃO altera a alternância proposital de lado (geometria de `stairs` intocada). */
+function drawStairsArt(){
+  for(const s of stairs){
+    const rx=s.lowerX,sg=rx<ELEV_X?1:-1;
+    const x0=rx+14*sg,y0=line(s.from),x1=rx-14*sg,y1=line(s.to); // endpoints da física
+    drawStairRun(x0,y0,x1,y1,sg,s);
+  }
+}
+function drawStairRun(x0,y0,x1,y1,sg,s){
+  const dx=x1-x0,dy=y1-y0,len=Math.hypot(dx,dy),nx=-dy/len,ny=dx/len; // normal (lateral) do declive
+  // patamares (landings) inferior e superior — legíveis, assentados nos pisos
+  R(x0-11,y0-2,22,4,MAT.metal[3]);R(x0-11,y0-2,22,1,MAT.metal[4]);
+  R(x1-11,y1-2,22,4,MAT.metal[3]);R(x1-11,y1-2,22,1,MAT.metal[4]);
+  // laterais metálicas (guarda-corpo/espaldars): duas linhas paralelas ao declive
+  diagLine(x0+nx*7,y0+ny*7,x1+nx*7,y1+ny*7,MAT.metal[2],2);
+  diagLine(x0-nx*7,y0-ny*7,x1-nx*7,y1-ny*7,MAT.metal[1],2);
+  // corrimão em movimento: linha paralela ao declive, acima, com montantes
+  const hrOff=22;
+  diagLine(x0,y0-hrOff,x1,y1-hrOff,MAT.metal[4],2);
+  for(let i=0;i<=4;i++){const t=i/4;const px=lerp(x0,x1,t),py=lerp(y0,y1,t);R(px-1,py-hrOff,2,hrOff,MAT.metal[2]);}
+  // degraus estriados com movimento contínuo (rolam ao longo do declive; wrap disfarçado pelos patamares)
+  const N=10,phase=(artT*0.6)%1;
+  for(let j=0;j<N;j++){
+    const t=((j/N+phase)%1),tx=lerp(x0,x1,t),ty=lerp(y0,y1,t);
+    R(tx-6,ty-2,12,2,MAT.metal[3]);                                        // face do degrau (luz)
+    R(tx-6,ty,12,1,MAT.metal[0]);                                                          // risco (sombra)
+    for(let i=-5;i<6;i+=3)R(tx+i,ty-2,1,1,MAT.metal[1]);                                   // estrias
+  }
+}
+/* ---- dispatch de obstáculos (contrato §9.1: MESMA geometria hit+pose de checkCollisions) ---- */
 function drawObstacle(o){
   const L=line(o.floor),x=o.x;
-  if(o.type==='cart')drawSpr(SPR.cart,x,L,false);
-  else if(o.type==='ball'){const cy=L-o.pose.hc; // pose.hc = A MESMA geometria usada em checkCollisions
-    drawSpr(SPR.ballA,x,cy+12,false);                       // sprite 8×8 (24px) centrado no centro efetivo
-    R(x-8,L-2,16,3,'rgba(0,0,0,.3)');                        // sombra no chão (§9.3)
-    const rx=Math.cos(o.spin)*5; R(x+rx-1,cy-1,3,3,'#fff');}    // rotação: marca orbitando (spin da sim)
-  else if(o.type==='radio')drawSpr(SPR.radio,x,L,false);
-  else if(o.type==='plane')drawSpr(SPR.plane,x,L-o.pose.base,false); // voo à altura fixa (pose.base=34)
+  if(o.type==='cart')drawCartArt(x,L,o);
+  else if(o.type==='ball')drawBallArt(x,L,o);
+  else if(o.type==='radio')drawRadioArt(x,L,o);
+  else if(o.type==='plane')drawPlaneArt(x,L,o);
 }
 function dith(x,y,w,h,ca,cb){R(x,y,w,h,ca);for(let j=0;j<h;j+=2)for(let i=((j>>1)%2)*2;i<w;i+=4)R(x+i,y+j,2,2,cb);}
 /* ============ CENÁRIO POR ANDAR + COBERTURA (Tarefa 6.3 — SPEC §11.2) ============
@@ -2134,8 +2291,10 @@ function drawRoofBG(){
   // estrelas/nuvens discretas no topo
   for(let i=0;i<40;i++){const x=(i*173+40)%WORLD_W,y=top+4+(i*97)%(band*2);R(x,y,1,1,i%3?MAT.ivory[0]:MAT.ivory[1]);}
   // skyline distante: silhueta de prédios erguendo-se da linha do telhado (atrás de mureta/ventilação)
+  /* Tarefa 6.4 (carry-forward 6.3): altura máxima reduzida (14+22 → 10+13) para dar folga ao rotor do
+     helicóptero (~y79 em pairio) sobre os topos — antes os prédios mais altos (topo y76) cruzavam o rotor. */
   for(let x=0;x<WORLD_W;x+=56){
-    const h=14+((x*7919)%23),w=34+((x*104729)%14);
+    const h=10+((x*7919)%14),w=34+((x*104729)%14);
     R(x,RL-h,w,h,MAT.petrol[0]);R(x,RL-h,w,2,MAT.petrol[1]);
     for(let wy=RL-h+4;wy<RL-4;wy+=6)for(let wx=x+3;wx<x+w-3;wx+=7)if(((wx*31+wy*17)>>3)%5===0)R(wx,wy,2,2,MAT.gold[1]);
   }
@@ -2232,40 +2391,32 @@ function draw(){
      em todos os pisos a cada frame". Camadas dinâmicas (cabine/portas, obstáculos, itens, personagens,
      héli, partículas) seguem desenhadas por cima, preservando a ordem de camadas do spec §11.6. */
   ctx.drawImage(bgCan,camR,0,W,H,camR,0,W,H);
-  // elevador: cabine + portas + indicador (dinâmicos; trilhos/marcas já estão no cache)
-  R(ELEV_X-26,elev.y-6,52,8,'#46d');R(ELEV_X-26,elev.y-6,52,2,'#8af');R(ELEV_X-26,elev.y+2,52,2,'#112288');
-  /* Portas + indicador (Tarefa 3.2, SPEC §6: "Desenhar porta fechada/aberta, trilho, indicador ↑/↓ e
-     andar") — VERSÃO MÍNIMA: duas folhas que abrem/fecham pela MESMA fase da máquina de estados
-     (MOVING=fechadas, OPENING/OPEN/CLOSING animam via elev.t; arte 16-bit completa é Fase 6).
-     Indicador ↑/↓ + andar do policial em espaço de mundo, junto aos trilhos. */
-  const doorOpen=elev.phase==='OPEN'?1:elev.phase==='OPENING'?Math.min(1,elev.t/CONFIG.ELEV_OPEN)
-    :elev.phase==='CLOSING'?Math.max(0,1-elev.t/CONFIG.ELEV_CLOSE):0;
-  const dTop=elev.y-40,dH=42;
-  R(ELEV_X-28,dTop,56,dH,'#1a1a2e');                       // moldura/vão escuro (abertura)
-  const leaf=Math.round(26*(1-doorOpen));                     // cada folha: fechada cobre o vão, aberta recolhe
-  if(leaf>0){R(ELEV_X-26,dTop+2,leaf,dH-4,'#8899aa');R(ELEV_X+26-leaf,dTop+2,leaf,dH-4,'#8899aa');}
-  ctx.font='bold 13px Courier New';ctx.textAlign='center';ctx.fillStyle='#fff';
-  ctx.fillText(elev.dir>0?'▲':elev.dir<0?'▼':'—',ELEV_X-42,elev.y-18); // direção
-  ctx.fillText(String(elev.stop),ELEV_X-42,elev.y-2);                       // andar da cabine
+  /* Tarefa 6.4 (SPEC §11.3/§11.6): escadas rolantes ANIMADAS (dinâmicas, movidas por artT) e a camada
+     TRASEIRA do elevador (fuste arquitetônico + interior da cabine no piso atracadado) — atrás de tudo. */
+  drawStairsArt();
+  drawElevBack();
   for(const o of obstacles)drawObstacle(o);
-  for(const b of bonuses){if(b.life<2&&Math.floor(b.life*8)%2)continue;
+  for(const b of bonuses){if(b.life<2&&Math.floor(b.life*8)%2)continue; // piscar pré-expiração (regra existente)
     const L=line(b.floor);
-    if(b.type==='bag'){R(b.x-8,L-16,16,16,'#da0');R(b.x-4,L-20,8,5,'#862');}
-    else{ctx.fillStyle='#3cf';ctx.beginPath();ctx.moveTo(b.x,L-20);ctx.lineTo(b.x+8,L-12);ctx.lineTo(b.x,L-4);ctx.lineTo(b.x-8,L-12);ctx.fill();}}
-  if(thiefVisible)drawChar(thief.x,thief.py,false,true,thief.moving,thief.dir);
-  drawChar(player.x,player.py,player.crouch,false,player.moving,player.dir);
-  /* Helicóptero (Tarefa 4.2 — SPEC §8): FEEDBACK MÍNIMO por estado (arte 16-bit completa é Fase 6).
-     Posição vertical reflete a máquina de estados: APPROACH desce, READY paira, BOARDING abaixa,
-     DEPARTING sobe (foge). Rotor animado. Sombra/porta/sprite completo: Fase 6 (trackado no relatório). */
+    if(b.type==='bag')drawBagArt(b.x,L,artT);
+    else drawJewelArt(b.x,L,artT);}
+  /* Camadas de personagem × portas do elevador (§11.3: "personagens dentro atrás da moldura/porta"):
+     A BORDO (mode==='ride') → desenhado ANTES das folhas frontais (escondido quando fechadas);
+     no corredor → DEPOIS (na frente das portas, como todo elemento do plano de jogo). */
+  if(thiefVisible&&thief.mode==='ride')drawChar(thief.x,thief.py,false,true,thief.moving,thief.dir);
+  if(player.mode==='ride')drawChar(player.x,player.py,player.crouch,false,player.moving,player.dir);
+  drawElevFront();
+  if(thiefVisible&&thief.mode!=='ride')drawChar(thief.x,thief.py,false,true,thief.moving,thief.dir);
+  if(player.mode!=='ride')drawChar(player.x,player.py,player.crouch,false,player.moving,player.dir);
+  /* Helicóptero (Tarefa 4.2 máquina de estados — SPEC §8; arte completa Tarefa 6.4 — §11.4): posição
+     vertical pelo estado (APPROACH desce, READY paira via artT, BOARDING abaixa+porta aberta, DEPARTING
+     sobe). Bob usa artT (congela em pausa, §11.5). */
   if(heliActive){const hx=heliX;
-    let hy=RL-30+Math.sin(performance.now()/300)*3;                       // pairando (base)
+    let hy=RL-30+Math.sin(artT*3.3)*3;                                            // pairando (base)
     if(heliState==='APPROACH')hy=RL-30-(heliT/CONFIG.HELI_APPROACH)*50;    // descendo até a posição de embarque
     else if(heliState==='BOARDING')hy=RL-22;                                // mais baixa (embarque)
     else if(heliState==='DEPARTING')hy=RL-30-(1-heliT/CONFIG.HELI_DEPARTING)*90; // subindo (fuga)
-    R(hx-14,RL-2,28,3,'rgba(0,0,0,.3)');                                     // sombra mínima no telhado
-    R(hx-16,hy,32,12,'#222');R(hx-26,hy+4,12,4,'#222');                        // fuselagem + cauda
-    const rot=Math.sin(performance.now()/40)*18;                                  // rotor animado
-    ctx.strokeStyle='#000';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(hx-16-rot,hy-4);ctx.lineTo(hx+16+rot,hy-4);ctx.stroke();}
+    drawHeliArt(hx,hy,heliState);}
   for(const p of particles)R(p.x,p.y,3,3,p.col);
   ctx.restore();
   if(flashT>0){ctx.fillStyle='rgba(255,255,255,.35)';ctx.fillRect(0,0,W,H);}
@@ -2293,6 +2444,7 @@ function stepSim(dt){
     updateElev(dt); // pausa congela cabine/portas (T21/3.1)
     if(invulnT>0)invulnT-=dt;
     if(player.moving||thief.moving)animT+=dt;
+    artT+=dt; // Tarefa 6.4: relógio de arte ambiente (congela em pausa junto com todo o resto)
     updatePlayer(dt);updateThief(dt);updateHeli(dt);updateObstacles(dt);updateBonuses(dt);updateParticles(dt);
     const camTarget=clamp(player.x-W/2,0,WORLD_W-W);
     camX+=(camTarget-camX)*Math.min(1,dt*6);
