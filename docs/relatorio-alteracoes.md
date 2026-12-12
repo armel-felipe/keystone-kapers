@@ -122,6 +122,12 @@ aleatória". O bot de perseguição simples **não vence** esses níveis. Diagn�
    registrado: recomenda-se (a) calibração da curva do ladrão (ou da geometria de perseguição) com partidas
    humanas reais nos níveis 8/9/16/17/30, e (b) verificação humana de vencibilidade antes de declarar v1.0 estável
    para esses níveis. O T20 continua verde (afirma teto ≤170 + `superable===true` na seed 30), sem enfraquecimento.
+4. **Desfecho do playtest humano (decisão do usuário).** Foi tentativa de playtest humano de L8+ via console do
+   Chrome (`window.KK.test.setLevel(8)` — hooks expostos incondicionalmente em kk.html:2549/2555), mas o acesso
+   console não funcionou no ambiente do usuário. O usuário optou por **documentar e seguir** com a entrega: a
+   vencibilidade de L8/9/16/17/30 por jogada hábil (encurralamento T13/T14) permanece **não verificada** — fica
+   registrada como questão de calibração pendente, sem bloquear a tag `v1.0-16bit`. A curva de velocidade segue a
+   SPEC §10 literal (102→170); qualquer calibração futura é decisão de design, não correção de bug.
 
 Achado menor correlato: `superableProbe` é dependente de seed (false em algumas combinações nível/seed, ex. L16 em
 todas as seeds de playtest; true na seed 30 usada pelo T20). O validador de superabilidade mede janela de salto da
