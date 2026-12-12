@@ -39,7 +39,28 @@ O ledger detalhado de minors deferred (mapa de recuperação) fica em
 
 ---
 
-## 2. Calibrar curva do ladrão + verificar vencibilidade L8/9/16/17/30 — FINDING ABERTO
+## 2. Dinâmica do elevador — aumentar tempo de subida/descida em 40% — NOVO (pedido do dono do produto)
+
+**Prioridade:** alta · **Esforço:** baixo (constante única) · **Status:** registrado, **não implementado** (a pedido: "Não implemente, registre no roadmap").
+
+**O que é:** o elevador está "muito rápido". Aumentar o tempo de subida e descida em 40% — deixá-lo 40% mais lento.
+
+**Estado atual:** `CONFIG.ELEV_SPEED = 100` u/s (`kk.html:52`); a cabine move por `elev.y -= elev.dir * CONFIG.ELEV_SPEED * dt` (`kk.html:603`). Timing de porta: `ELEV_OPEN=0.15`, `ELEV_HOLD=0.65`, `ELEV_CLOSE=0.15` (`kk.html:52`).
+
+**Mudança pedida:** aumentar o tempo de travessia em 40% → tempo ×1.4 → velocidade = 100 / 1.4 ≈ **71.4 u/s**. (Interpretação: "aumentar o tempo em 40%" = subida/descida 1,4× mais lenta. Confirmar a interpretação exata no momento da implementação.)
+
+**Ponto único de mudança:** `ELEV_SPEED` (100 → ~71.4). O elevador é 100% autônomo (ruling T3.1: inverte direção só nos extremos 0 e 3), então a mudança afeta só o *pacing*, não a lógica de direção/embarque.
+
+**Impactos a verificar na implementação:**
+- **Gameplay:** elevador mais lento muda o ritmo da perseguição (policial e ladrão o usam) — é a intenção do pedido.
+- **Testes:** T12 (paradas nos 4 pisos), T21 (pausa congela cabine) e T2.3e (posição contínua da cabine) afirmam *comportamento/fase/posição* do elevador, não o valor de velocidade — os loops de teste têm margem de sobra, então provavelmente seguem verdes; confirmar ao implementar.
+- **Spec:** SPEC §6 descreve o elevador; se a velocidade 100 u/s estiver ancorada na spec, atualizar (é tuning, decisão do dono).
+
+**Não implementado** — a pedido do dono ("Não implemente, registre no roadmap").
+
+---
+
+## 3. Calibrar curva do ladrão + verificar vencibilidade L8/9/16/17/30 — FINDING ABERTO
 
 **Prioridade:** alta (requisito de vencibilidade da SPEC §10:214) · **Status:** não verificado.
 
@@ -65,7 +86,7 @@ do dono foi "documentar e seguir". Finding documentado em `docs/relatorio-altera
 
 ---
 
-## 3. Polish pass dos minors deferred — ~40 itens cosméticos
+## 4. Polish pass dos minors deferred — ~40 itens cosméticos
 
 **Prioridade:** média · **Status:** todos triados como adiados (não bloqueiam entrega). Lista completa e
 autoritativa no ledger (`progress.md`).
