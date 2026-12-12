@@ -2006,9 +2006,7 @@ function rebuildBackground(){
     bgCtx.clearRect(0,0,WORLD_W,H);
     for(let f=0;f<IN;f++){drawFloorBG(f);
       R(ELEV_X-26,line(f)-2,52,3,'rgba(217,195,74,.6)');}           // marca do elevador (estática)
-    const RL=line(ROOF);                                              // telhado: laje + marcação
-    dith(BX0-4,RL-6,BX1-BX0+8,6,'#8a8a8a','#7a7a7a');
-    for(let i=0;BX0+i*25<BX1;i++)R(BX0+i*25,RL-8,12,4,['#c22','#d9c34a','#3a3','#46d'][i%4]);
+    drawRoofBG(); // Tarefa 6.3: céu/skyline/mureta/ventilação/heliporto (substitui laje+blocks avulsos)
     for(const s of stairs){const rx=s.lowerX,sg=rx<ELEV_X?1:-1;         // escadas rolantes (zigzag)
       for(let i=0;i<8;i++){
         R(rx+sg*(14-i*3.5)-6,line(s.from)-i*9.5,12,2,'#ee8');R(rx+sg*(14-i*3.5)-6,line(s.from)-i*9.5+2,12,2,'#cc4');}}
@@ -2027,32 +2025,133 @@ function drawObstacle(o){
   else if(o.type==='plane')drawSpr(SPR.plane,x,L-o.pose.base,false); // voo à altura fixa (pose.base=34)
 }
 function dith(x,y,w,h,ca,cb){R(x,y,w,h,ca);for(let j=0;j<h;j+=2)for(let i=((j>>1)%2)*2;i<w;i+=4)R(x+i,y+j,2,2,cb);}
-function drawFloorBG(f){
-  const L=line(f);
-  // parede do fundo com dither vertical (2 tons)
-  dith(BX0,L-BH,BX1-BX0,BH-4,'#2f7f2f','#2a742a');
-  // piso quadriculado com realce
+/* ============ CENÁRIO POR ANDAR + COBERTURA (Tarefa 6.3 — SPEC §11.2) ============
+   IDENTIDADE POR ANDAR: FLOOR_THEME dá a cada andar interno (0..3) uma paleta (rampas de MAT) + um
+   conjunto de módulos de vitrine (vitrine/vidro+reflexo, letreiro, manequins/produtos, balcão, pilares,
+   sancas, luminárias, rodapé, piso texturizado, laje com espessura). Tudo é desenhado UMA VEZ por fase
+   no cache offscreen (bgCan) — §11.6. A decoração vive na PAREDE (fundo, atrás de tudo); o piso de
+   passagem fica limpo, então decoração NUNCA vira obstáculo nem encobre caixas de colisão (personagens/
+   obstáculos são desenhados POR CIMA do bgCan em draw()). Sem hex avulso: só rampas de MAT. */
+const FLOOR_THEME=[
+  /* 0 entrada/vestuário — claro e quente: parede marfim, piso madeira escura, letreiro vermelho */
+  {name:'VESTUÁRIO',kind:'clothing',wall:[MAT.ivory[1],MAT.ivory[0]],floor:[MAT.wood[2],MAT.wood[1]],
+   trim:MAT.wood[3],rodape:MAT.wood[0],signBg:MAT.accent[1],signFg:MAT.ivory[2],accent:MAT.accent[2],accent2:MAT.accent[3]},
+  /* 1 eletrônicos — tech: parede petróleo escura, piso metal, letreiro ciano-petróleo */
+  {name:'ELETRÔNICOS',kind:'tech',wall:[MAT.petrol[1],MAT.petrol[0]],floor:[MAT.metal[2],MAT.metal[1]],
+   trim:MAT.metal[3],rodape:MAT.metal[0],signBg:MAT.petrol[0],signFg:MAT.petrol[4],accent:MAT.petrol[4],accent2:MAT.gold[2]},
+  /* 2 utilidades/brinquedos — quente e lúdico: parede madeira média, piso madeira claro, letreiro âmbar */
+  {name:'BRINQUEDOS',kind:'toys',wall:[MAT.wood[2],MAT.wood[1]],floor:[MAT.wood[4],MAT.wood[3]],
+   trim:MAT.wood[3],rodape:MAT.wood[0],signBg:MAT.gold[1],signFg:MAT.wood[0],accent:MAT.gold[2],accent2:MAT.accent[2]},
+  /* 3 joalheria/lojas premium — escuro e elegante: parede marinho, piso metal, letreiro dourado */
+  {name:'JOALHERIA',kind:'jewel',wall:[MAT.navy[1],MAT.navy[0]],floor:[MAT.metal[2],MAT.navy[0]],
+   trim:MAT.gold[1],rodape:MAT.navy[0],signBg:MAT.navy[0],signFg:MAT.gold[2],accent:MAT.gold[2],accent2:MAT.ivory[2]},
+];
+/* Centers de "bahns" de vitrine: espaçados, evitando o fuste do elevador e as colunas das escadas
+   (decoração de fundo não deve poluir a geometria de colisão/estrutura). */
+function bayXs(step){const out=[];for(let x=BX0+80;x<BX1-60;x+=step){
+  if(Math.abs(x-ELEV_X)<80)continue; if(RAMPS.some(r=>Math.abs(x-r)<70))continue; out.push(x);}return out;}
+/* Letreiro (sign) de loja: placa com topo iluminado + texto pt-BR. */
+function modSign(cx,y,text,bg,fg){
+  ctx.font='bold 9px Courier New';ctx.textAlign='center';ctx.textBaseline='middle';
+  const w=Math.ceil(ctx.measureText(text).width)+12;
+  R(cx-w/2,y-6,w,12,bg);R(cx-w/2,y-6,w,2,fg);R(cx-w/2,y+5,w,1,'rgba(0,0,0,.4)');
+  ctx.fillStyle=fg;ctx.fillText(text,cx,y+1);
+  ctx.textAlign='left';ctx.textBaseline='alphabetic';
+}
+/* Parede de fundo (dither 2 tons) + sancas (cornija) no topo + rodapé na base. */
+function modWall(L,th){
+  dith(BX0,L-BH+4,BX1-BX0,BH-12,th.wall[0],th.wall[1]);
+  R(BX0,L-BH,BX1-BX0,4,th.trim);R(BX0,L-BH,BX1-BX0,1,th.accent2);          // sanca/cornija
+  R(BX0,L-8,BX1-BX0,4,th.rodape);R(BX0,L-8,BX1-BX0,1,th.trim);             // rodapé
+}
+/* Piso de passagem texturizado (perspectiva rasa) + laje com espessura sob os pés. */
+function modFloorDeck(L,th){
   for(let x=BX0;x<BX1;x+=16){const even=((x/16)|0)%2===0;
-    R(x,L-6,8,6,even?'#3a7f2a':'#2f6f22');R(x,L-6,8,2,even?'#4a9a3a':'#3a7f2a');}
-  R(BX0-4,L,WORLD_W-BX0*2+8,4,'#d9c34a');
-  R(BX0-4,L-BH,4,BH,'#557');R(BX1,L-BH,4,BH,'#557');
-  // colunas com luz/sombra
+    R(x,L-4,8,4,even?th.floor[0]:th.floor[1]);R(x,L-4,8,1,even?th.floor[1]:th.floor[0]);}
+  R(BX0-4,L,WORLD_W-BX0*2+8,4,th.trim);R(BX0-4,L,WORLD_W-BX0*2+8,1,th.accent2); // laje com espessura
+}
+/* Pilares estruturais com luz/sombra (3 tons). */
+function modPillars(L,th){
   for(const px of [170,320,470,870,1020,1170,1570,1720])
-    if(px>BX0&&px<BX1){R(px-4,L-BH,8,BH-4,'#ddd');R(px-4,L-BH,2,BH-4,'#fff');R(px+2,L-BH,2,BH-4,'#99a');}
-  // prateleiras com produtos sombreados (3 tons)
-  for(const sx of SLOTS){
-    if(((sx+f)*7)%3===0)continue;
-    R(sx-24,L-22,48,6,'#46d');R(sx-24,L-22,48,2,'#68f');
-    for(let i=0;i<5;i++){const col=[['#c22','#881122'],['#da0','#b08010'],['#3a3','#1c5c1c'],['#46d','#112288'],['#fff','#b8b8c8']][((sx/80+i+f)|0)%5];
-      R(sx-20+i*9,L-30,6,8,col[0]);R(sx-20+i*9+4,L-30,2,8,col[1]);}
-  }
-  // luz de teto com glow
+    if(px>BX0&&px<BX1){R(px-4,L-BH+4,8,BH-12,th.trim);R(px-4,L-BH+4,2,BH-12,th.accent2);R(px+2,L-BH+4,2,BH-12,th.rodape);}
+}
+/* Luminárias de teto com glow suave. */
+function modLamps(L,th){
   for(let x=BX0+60;x<BX1;x+=160){
-    R(x-10,L-BH+2,20,4,'#ffe9a0');R(x-10,L-BH+2,20,1,'#fff');
-    ctx.fillStyle='rgba(255,233,160,.08)';ctx.fillRect(x-30,L-BH+6,60,BH-10);}
-  // pôsteres com moldura
-  for(let x=BX0+140;x<BX1;x+=320){const col=['#c22','#46d','#da0'][((x/320+f)|0)%3];
-    R(x-1,L-BH+9,20,24,'#ddd');R(x,L-BH+10,18,22,col);R(x,L-BH+10,18,2,'#fff');}
+    R(x-10,L-BH+5,20,3,MAT.gold[3]);R(x-10,L-BH+5,20,1,MAT.gold[4]);
+    ctx.fillStyle='rgba(255,224,102,.07)';ctx.fillRect(x-30,L-BH+8,60,BH-14);}
+}
+/* Conteúdo da vitrine por identidade de andar (manequins / telas / blocos / joias). */
+function modVitrineContent(cx,L,th,f,i){
+  const top=L-40,h=30;
+  if(th.kind==='clothing'){ // manequim + cabideiro de roupas
+    R(cx-26,top+6,10,24,th.accent);R(cx-26,top+6,3,24,th.accent2);            // vestido
+    R(cx+16,top+6,10,24,th.accent2);R(cx+16+7,top+6,3,24,th.accent);          // vestido
+    R(cx-4,top+2,8,4,MAT.skin[1]);R(cx-3,top+6,6,10,MAT.ivory[2]);            // manequim (cabeça/tronco)
+    R(cx-30,top+2,60,1,MAT.metal[3]);                                          // cabideiro
+  } else if(th.kind==='tech'){ // telas luminosas + gabinete
+    for(let s=0;s<3;s++){R(cx-28+s*20,top+6,16,12,MAT.petrol[0]);R(cx-28+s*20+2,top+8,12,8,th.accent);R(cx-28+s*20+2,top+8,12,2,MAT.petrol[4]);}
+    R(cx-30,top+22,60,4,MAT.metal[2]);                                          // balcão
+  } else if(th.kind==='toys'){ // blocos coloridos (dessaturados) em prateleira
+    const cols=[[MAT.accent[2],MAT.accent[0]],[MAT.gold[2],MAT.gold[0]],[MAT.petrol[4],MAT.petrol[1]],[MAT.ivory[2],MAT.ivory[0]]];
+    for(let s=0;s<5;s++){const c=cols[((s+i)|0)%4];R(cx-28+s*12,top+14,9,10,c[0]);R(cx-28+s*12+6,top+14,3,10,c[1]);}
+    R(cx-30,top+24,60,2,MAT.wood[3]);                                             // prateleira
+  } else { // jewel: vitrine de joias (diamantes + brilho)
+    R(cx-30,top+20,60,6,MAT.navy[0]);                                             // veludo
+    for(let s=0;s<4;s++){const jx=cx-22+s*14;R(jx,top+12,6,6,th.accent);R(jx+1,top+13,2,2,MAT.gold[4]);R(jx+2,top+8,2,2,MAT.ivory[3]);}
+  }
+}
+/* Vitrine: moldura + vidro escuro + reflexo diagonal + conteúdo. */
+function modVitrine(cx,L,th,f,i){
+  const w=76,x0=cx-w/2,top=L-42,h=34;
+  R(x0-2,top-2,w+4,h+4,th.trim);                       // moldura
+  R(x0,top,w,h,MAT.navy[0]);                             // interior escuro (vidro)
+  modVitrineContent(cx,L,th,f,i);
+  ctx.fillStyle='rgba(255,255,255,.10)';                   // reflexo discreto no vidro
+  ctx.beginPath();ctx.moveTo(x0+6,top+h);ctx.lineTo(x0+w-14,top);ctx.lineTo(x0+w-4,top);ctx.lineTo(x0+16,top+h);ctx.closePath();ctx.fill();
+  R(x0,top,w,1,MAT.metal[4]);                               // brilho do topo do vidro
+}
+/* Fachada de um andar: letreiro + vitrines por bahn. */
+function modShopfront(f,L,th){
+  for(const [i,cx] of bayXs(240).entries()) modSign(cx,L-BH+12,th.name,th.signBg,th.signFg),modVitrine(cx,L,th,f,i);
+}
+/* drawFloorBG: compõe o cenário estático de um andar (mantém a assinatura; consumido pelo cache). */
+function drawFloorBG(f){
+  const th=FLOOR_THEME[f%4],L=line(f);
+  modWall(L,th);modFloorDeck(L,th);modPillars(L,th);modLamps(L,th);modShopfront(f,L,th);
+}
+/* ============ COBERTURA (Tarefa 6.3 — SPEC §11.2): céu, skyline, mureta, ventilação, heliporto ============
+   Orçamento vertical (y=60..112, 52px acima da linha do telhado RL=112): céu 60..~80; skyline distante
+   ergue-se de RL até ~78 (atrás de tudo); mureta (parapeto) RL-8..RL; ventilação sobre o deck; helicóptero
+   em pairio ocupa ~74..97 (desenhado POR CIMA em draw()), com folga sob o HUD (0..60). DEPARTING já sobe a
+   y≈-8 (fora de tela) — comportamento pré-existente, preservado. */
+function drawRoofBG(){
+  const RL=line(ROOF),top=HUD;
+  // céu: gradiente em faixas (marinho escuro no topo → petróleo claro no horizonte)
+  const sky=[MAT.navy[0],MAT.navy[1],MAT.petrol[1],MAT.petrol[2],MAT.petrol[3]];
+  const band=Math.ceil((RL-top)/sky.length);
+  sky.forEach((c,i)=>R(0,top+i*band,WORLD_W,band,c));
+  // estrelas/nuvens discretas no topo
+  for(let i=0;i<40;i++){const x=(i*173+40)%WORLD_W,y=top+4+(i*97)%(band*2);R(x,y,1,1,i%3?MAT.ivory[0]:MAT.ivory[1]);}
+  // skyline distante: silhueta de prédios erguendo-se da linha do telhado (atrás de mureta/ventilação)
+  for(let x=0;x<WORLD_W;x+=56){
+    const h=14+((x*7919)%23),w=34+((x*104729)%14);
+    R(x,RL-h,w,h,MAT.petrol[0]);R(x,RL-h,w,2,MAT.petrol[1]);
+    for(let wy=RL-h+4;wy<RL-4;wy+=6)for(let wx=x+3;wx<x+w-3;wx+=7)if(((wx*31+wy*17)>>3)%5===0)R(wx,wy,2,2,MAT.gold[1]);
+  }
+  // deck do telhado (superfície de passagem, pés em RL) + laje com espessura
+  R(BX0-4,RL,WORLD_W-BX0*2+8,4,MAT.metal[2]);R(BX0-4,RL,WORLD_W-BX0*2+8,1,MAT.metal[4]);
+  for(let x=BX0;x<BX1;x+=32)R(x,RL-2,16,2,MAT.metal[3]);
+  // mureta (parapeto): muro baixo na borda do telhado (assenta sobre o deck), com coroamento
+  R(BX0-4,RL-8,BX1-BX0+8,8,MAT.metal[1]);R(BX0-4,RL-8,BX1-BX0+8,1,MAT.metal[3]);
+  for(let x=BX0;x<BX1;x+=24)R(x,RL-6,2,2,MAT.metal[0]);
+  // ventilação: caixas/dutos sobre o deck (atrás da mureta), em pontos fixos
+  for(const vx of [300,700,1200,1600]){
+    R(vx,RL-16,26,8,MAT.metal[2]);R(vx,RL-16,26,2,MAT.metal[4]);R(vx+4,RL-20,6,4,MAT.metal[3]);R(vx+16,RL-19,8,3,MAT.metal[1]);}
+  // marcação do heliporto: círculo + "H" pintado no deck, no ponto de pouso real (heliX da fase)
+  const hx=heliX;
+  ctx.strokeStyle=MAT.gold[2];ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(hx,RL+2,26,4,0,0,Math.PI*2);ctx.stroke();
+  R(hx-8,RL-1,4,3,MAT.gold[2]);R(hx+5,RL-1,4,3,MAT.gold[2]);R(hx-4,RL,9,1,MAT.gold[2]);
 }
 /* ============ MINIMAPA (Tarefa 2.3 — SPEC §5) ============ */
 /* Transformação ÚNICA de coordenadas: todo o minimapa (faixas, diagonais das escadas,
@@ -2123,7 +2222,7 @@ function drawMinimap(){
 }
 function draw(){
   dith(0,0,W,HUD,'#6a5fd0','#6358c0');               // céu
-  R(0,HUD,W,H-HUD-MAPH,'#3f8f2f');               // fundo verde
+  R(0,HUD,W,H-HUD-MAPH,MAT.navy[0]);            // Tarefa 6.3: vazio escuro (era verde uniforme; agora só aparece fora do prédio)
   ensureBackground(); // Tarefa 6.1: reconstrói o cache offscreen se a fase mudou (preguiçoso)
   const camR=Math.round(camX),RL=line(ROOF); // RL: linha do telhado (usada pelo helicóptero abaixo)
   ctx.save();ctx.translate(-camR,0);
