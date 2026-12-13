@@ -705,14 +705,14 @@ function updatePlayer(dt){
        ↓ em MOVING/OPENING/CLOSING NÃO desembarca. Sem reembarque involuntário: a borda em ↓
        (downNow&&!prevDown) exige nova ação; posição sozinha não reembarca (borda em ↑ no embarque).
        O jogador não seleciona destino: a cabine segue o percurso autônomo (0→1→2→3→2→1→0). */
-    const downNow=!!keys['ArrowDown'];
+    const downNow=!!down; // valor MERGEADO (teclado OR gamepad) — keys[] direto ignoraria o gamepad (bug v1.1)
     if(downNow&&!prevDown&&elev.phase==='OPEN'){
       player.floor=elev.stop;player.py=line(elev.stop);player.mode='walk';player.grounded=true;
       const i=elev.passengers.indexOf(player);if(i>=0)elev.passengers.splice(i,1);
       beep(500,0.06,'sine');
     }
   }
-  prevUp=!!keys['ArrowUp'];prevDown=!!keys['ArrowDown'];
+  prevUp=!!up;prevDown=!!down; // estado de borda segue o input MERGEADO (teclado OR gamepad) — era keys[] cru (bug v1.1)
 }
 
 /* ============ ITENS DE TEMPO (Tarefa 1.4 — SPEC §4/§4.1) ============ */

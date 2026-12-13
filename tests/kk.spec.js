@@ -1572,3 +1572,38 @@ test('TGP6: Start na tela título inicia o jogo; Start segurado não pausa o jog
   expect(r.s1).toBe('playing');
   expect(r.pausedRightAfter).toBe(false);
 });
+
+test('TGP7: gamepad ↓ (analógico) desembarca do elevador durante OPEN — merge completo (bug: downNow lia keys direto)', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await page.addInitScript(PAD_STUB);
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.clearObstaclesProbe(); T.placeThief(1700,0);
+    const out={};
+    T.placePlayer(960,0);
+    // Embarca com analógico para cima (axes[1]=-1 → gp.up)
+    window.__pad.axes[1]=-1; T.pollGamepad(); T.step(0.05);
+    window.__pad.axes[1]=0; T.pollGamepad(); T.step(0.05);
+    out.boardedMode=T.state().player.mode;
+    // ↓ em trânsito (MOVING) NÃO desembarca
+    let g=0; while(T.state().elev.phase!=='MOVING'&&g++<500)T.step(0.05);
+    window.__pad.axes[1]=1; T.pollGamepad(); T.step(0.05);
+    window.__pad.axes[1]=0; T.pollGamepad(); T.step(0.05);
+    out.transitMode=T.state().player.mode; out.transitPass=T.state().elev.passengers.length;
+    // ↓ durante OPEN (cabine parada) desembarca
+    g=0; while(T.state().elev.phase!=='OPEN'&&g++<500)T.step(0.05);
+    window.__pad.axes[1]=1; T.pollGamepad(); T.step(0.05);
+    window.__pad.axes[1]=0; T.pollGamepad(); T.step(0.05);
+    out.exitMode=T.state().player.mode; out.exitFloor=T.state().player.floor; out.exitPass=T.state().elev.passengers.length;
+    T.freeze(false);
+    return out;
+  });
+  expect(r.boardedMode).toBe('ride');
+  expect(r.transitMode).toBe('ride'); expect(r.transitPass).toBe(1); // ↓ em trânsito não sai
+  expect(r.exitMode).toBe('walk'); expect(r.exitPass).toBe(0);       // ↓ em OPEN sai (bug corrigido)
+  expect(errors).toEqual([]);
+});
