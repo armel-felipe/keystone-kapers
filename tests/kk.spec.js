@@ -1466,3 +1466,109 @@ test('TGP1: mapeamento puro — D-pad, analógico com deadzone, A=saltar, Start=
   expect(r.pause).toBe(true);
   expect(r.nullPadAllFalse).toBe(true);
 });
+
+/* ===== Gamepad físico (integração) — stub de navigator.getGamepads antes do load ===== */
+const PAD_STUB = () => {
+  window.__pad = { buttons: Array.from({length:17},()=>({pressed:false,value:0})), axes:[0,0], connected:true };
+  Object.defineProperty(navigator, 'getGamepads', { value: () => [window.__pad] });
+};
+
+test('TGP2: D-pad/analógico movem o policial; teclado continua funcionando (merge OR, sem clobber)', async ({ page }) => {
+  await page.addInitScript(PAD_STUB);
+  await openGame(page);
+  const r = await page.evaluate(() => {
+    const T=window.KK.test; T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.clearObstaclesProbe(); T.placePlayer(300,0); T.placeThief(1700,0);
+    const x0=T.state().player.x;
+    // D-pad esquerda (btn 14) → anda para a esquerda
+    window.__pad.buttons[14].pressed=true; T.pollGamepad();
+    for(let i=0;i<10;i++)T.step(0.016);
+    const xLeft=T.state().player.x;
+    // solta D-pad; analógico X=-1 (deadzone 0.25) → continua esquerda
+    window.__pad.buttons[14].pressed=false; window.__pad.axes[0]=-1; T.pollGamepad();
+    for(let i=0;i<10;i++)T.step(0.016);
+    const xStick=T.state().player.x;
+    // teclado continua: seta direita via keys map → anda para a direita
+    window.__pad.axes[0]=0; T.pollGamepad(); T.setKey('ArrowRight',true);
+    for(let i=0;i<10;i++)T.step(0.016);
+    const xKey=T.state().player.x;
+    T.setKey('ArrowRight',false); T.freeze(false);
+    return {x0,xLeft,xStick,xKey};
+  });
+  expect(r.xLeft).toBeLessThan(r.x0);      // D-pad esquerda move
+  expect(r.xStick).toBeLessThan(r.xLeft);  // analógico também move
+  expect(r.xKey).toBeGreaterThan(r.xStick);// teclado coexiste (merge OR)
+});
+
+test('TGP3: A/Cross (btn 0) salta — level-triggered como o espaço do teclado', async ({ page }) => {
+  await page.addInitScript(PAD_STUB);
+  await openGame(page);
+  const r = await page.evaluate(() => {
+    const T=window.KK.test; T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.clearObstaclesProbe(); T.placePlayer(300,0); T.placeThief(1700,0);
+    const g0=T.state().player.grounded;
+    window.__pad.buttons[0].pressed=true; T.pollGamepad();
+    T.step(0.016);
+    const s=T.state();
+    T.freeze(false);
+    return {g0, vy:s.player.vy, grounded:s.player.grounded};
+  });
+  expect(r.g0).toBe(true);
+  expect(r.vy).toBeGreaterThan(0);       // pulo aplicado (JUMP_V=470)
+  expect(r.grounded).toBe(false);         // saiu do chão
+});
+
+test('TGP4: Start/Options (btn 9) pausa e despausa — espelha a tecla P', async ({ page }) => {
+  await page.addInitScript(PAD_STUB);
+  await openGame(page);
+  const r = await page.evaluate(() => {
+    const T=window.KK.test; T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.clearObstaclesProbe(); T.placePlayer(300,0); T.placeThief(1700,0);
+    const p0=T.state().paused;
+    window.__pad.buttons[9].pressed=true; T.pollGamepad();
+    const p1=T.state().paused;
+    const t1=T.state().timeLeft; for(let i=0;i<5;i++)T.step(0.016);
+    const tFrozen=T.state().timeLeft===t1;           // pausado → relógio congelado
+    window.__pad.buttons[9].pressed=false; T.pollGamepad();
+    window.__pad.buttons[9].pressed=true; T.pollGamepad(); // nova borda → despausa
+    const p2=T.state().paused;
+    T.freeze(false);
+    return {p0,p1,tFrozen,p2};
+  });
+  expect(r.p0).toBe(false);
+  expect(r.p1).toBe(true);   // Start pausa
+  expect(r.tFrozen).toBe(true);
+  expect(r.p2).toBe(false);  // Start de novo despausa
+});
+
+test('TGP5: A/Cross na tela título inicia o jogo (mesma rotina do Enter)', async ({ page }) => {
+  await page.addInitScript(PAD_STUB);
+  await openGame(page);
+  const r = await page.evaluate(() => {
+    const s0=window.KK.state;
+    window.__pad.buttons[0].pressed=true; window.KK.test.pollGamepad();
+    const s1=window.KK.state;
+    const titleHidden=document.getElementById('title').style.display==='none';
+    window.__pad.buttons[0].pressed=false; window.KK.test.pollGamepad();
+    return {s0,s1,titleHidden};
+  });
+  expect(r.s0).toBe('title');
+  expect(r.s1).toBe('playing');
+  expect(r.titleHidden).toBe(true);
+});
+
+test('TGP6: Start na tela título inicia o jogo; Start segurado não pausa o jogo recém-iniciado', async ({ page }) => {
+  await page.addInitScript(PAD_STUB);
+  await openGame(page);
+  const r = await page.evaluate(() => {
+    const s0=window.KK.state;
+    window.__pad.buttons[9].pressed=true; window.KK.test.pollGamepad(); // borda inicia
+    const s1=window.KK.state;
+    const pausedRightAfter=window.KK.test.state().paused; // Start segurado NÃO deve pausar
+    window.__pad.buttons[9].pressed=false; window.KK.test.pollGamepad();
+    return {s0,s1,pausedRightAfter};
+  });
+  expect(r.s0).toBe('title');
+  expect(r.s1).toBe('playing');
+  expect(r.pausedRightAfter).toBe(false);
+});

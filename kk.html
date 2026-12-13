@@ -217,18 +217,32 @@ function gamepadMap(gp){
   o.jump=b(0); o.pause=b(9);
   return o;
 }
+/* Estado do gamepad (roadmap #1): polling no loop principal; ações de borda espelham o teclado
+   (Start pausa só jogando; A/Start inicia fora de 'playing'). Merge com teclado é OR — nunca clobber. */
+let gp={up:false,down:false,left:false,right:false,jump:false,pause:false};
+let gpPrevPause=false,gpPrevStart=false;
+function pollGamepad(){
+  const gps=navigator.getGamepads?navigator.getGamepads():[];
+  let g=null;for(let i=0;i<gps.length;i++){if(gps[i]&&gps[i].connected){g=gps[i];break;}}
+  gp=g?gamepadMap(g):{up:false,down:false,left:false,right:false,jump:false,pause:false};
+  const startNow=gp.jump||gp.pause;
+  let consumed=false;
+  if(startNow&&!gpPrevStart&&state!=='playing'){startGame();consumed=true;} // consome a borda p/ Start segurado não pausar o jogo recém-iniciado
+  if(gp.pause&&!gpPrevPause&&state==='playing'&&!consumed){paused=!paused;showMsg(paused?'PAUSA':'',paused?999:0);}
+  gpPrevPause=gp.pause;gpPrevStart=startNow;
+}
 addEventListener('keydown',e=>{
   keys[e.key]=true;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();
   if(e.key==='p'||e.key==='P'){if(state==='playing'){paused=!paused;showMsg(paused?'PAUSA':'',paused?999:0);}}
   if(e.key==='r'||e.key==='R'){if(state==='playing'||state==='gameover')resetGame();}
   if(e.key==='Escape'){if(state==='playing')endGame();}
-  if(e.key==='Enter'&&state!=='playing'){
-    initAudio();document.getElementById('title').style.display='none';
-    state='playing';paused=false;level=1;score=0;lives=CONFIG.LIVES_MAX;startLevel();
-  }
+  if(e.key==='Enter'&&state!=='playing'){startGame();}
 });
 addEventListener('keyup',e=>{keys[e.key]=false;});
+/* Início de jogo (Enter no teclado ou A/Start no gamepad — mesma rotina, DRY). */
+function startGame(){initAudio();document.getElementById('title').style.display='none';
+  state='playing';paused=false;level=1;score=0;lives=CONFIG.LIVES_MAX;startLevel();}
 function resetGame(){level=1;score=0;lives=CONFIG.LIVES_MAX;state='playing';paused=false;
   document.getElementById('title').style.display='none';startLevel();showMsg('JOGO REINICIADO',1.2);}
 function endGame(){state='gameover';showMsg('',0);
@@ -632,7 +646,7 @@ function updateElev(dt){
    descer usa downConn(floor) (conexão to===floor) — NUNCA a conexão f→f+1 para descer. */
 function onStairsZone(x,floor){return stairs.some(s=>(s.from===floor||s.to===floor)&&Math.abs(x-s.lowerX)<20);}
 function updatePlayer(dt){
-  const up=keys['ArrowUp'],down=keys['ArrowDown'],left=keys['ArrowLeft'],right=keys['ArrowRight'],jump=keys[' '];
+  const up=keys['ArrowUp']||gp.up,down=keys['ArrowDown']||gp.down,left=keys['ArrowLeft']||gp.left,right=keys['ArrowRight']||gp.right,jump=keys[' ']||gp.jump;
   player.crouch=false;
   if(player.mode==='walk'){
     let mv=0;if(left)mv=-1;if(right)mv=1;
@@ -2555,6 +2569,7 @@ function stepSim(dt){
 }
 function loop(){
   requestAnimationFrame(loop);
+  pollGamepad(); // gamepad físico (roadmap #1): polling por frame, independente de state (título/jogo/gameover)
   const now=performance.now();let dt=Math.min((now-prev)/1000,0.05);prev=now;
   if(!manualClock)stepSim(dt);
   draw();
@@ -2572,6 +2587,7 @@ window.KK.test = {
   setKey(k,v){ keys[k]=v; },
   key(k){ return !!keys[k]; },
   gamepadMap(gp){ return gamepadMap(gp); }, // mapeamento puro do gamepad (TGP1)
+  pollGamepad(){ pollGamepad(); }, // força o polling do gamepad no contexto determinístico de teste (TGP2+)
   pressOnce(k){ keys[k]=true; },
   reset(){ resetGame(); }, // DRY: mesmo caminho de estado inicial do jogo (lives/time via CONFIG)
   setLevel(n){ level=n; startLevel(); },
