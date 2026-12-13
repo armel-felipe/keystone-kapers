@@ -1435,3 +1435,34 @@ test('T24: jogar vários níveis e reiniciar sem acúmulo indevido de entidades'
   expect(r.audio.ac).toBe(true);                     // AudioContext real criado no gesto Enter (§13 T24: áudio estável)
   expect(errors).toEqual([]);
 });
+
+/* ===== Gamepad físico (roadmap #1) — mapeamento puro ===== */
+test('TGP1: mapeamento puro — D-pad, analógico com deadzone, A=saltar, Start=pausa', async ({ page }) => {
+  await openGame(page);
+  const r = await page.evaluate(() => {
+    const mk = () => ({ buttons: Array.from({length:17},()=>({pressed:false,value:0})), axes:[0,0], connected:true });
+    const map = window.KK.test.gamepadMap;
+    const out = {};
+    let g = mk(); g.buttons[12].pressed = true;
+    const m = map(g);
+    out.dpadUp = m.up; out.dpadUpOnly = !m.down && !m.left && !m.right && !m.jump && !m.pause;
+    g = mk(); g.axes[0] = -1; out.stickLeft = map(g).left;
+    g = mk(); g.axes[0] = 0.1; out.stickBelowDeadzone = map(g).left || map(g).right;
+    g = mk(); g.axes[1] = -1; out.stickUp = map(g).up;
+    g = mk(); g.axes[1] = 1; out.stickDown = map(g).down;
+    g = mk(); g.buttons[0].pressed = true; out.jump = map(g).jump;
+    g = mk(); g.buttons[9].pressed = true; out.pause = map(g).pause;
+    const n = map(null);
+    out.nullPadAllFalse = !n.up && !n.down && !n.left && !n.right && !n.jump && !n.pause;
+    return out;
+  });
+  expect(r.dpadUp).toBe(true);
+  expect(r.dpadUpOnly).toBe(true);
+  expect(r.stickLeft).toBe(true);
+  expect(r.stickBelowDeadzone).toBe(false); // 0.1 < deadzone 0.25 → nada
+  expect(r.stickUp).toBe(true);
+  expect(r.stickDown).toBe(true);
+  expect(r.jump).toBe(true);
+  expect(r.pause).toBe(true);
+  expect(r.nullPadAllFalse).toBe(true);
+});

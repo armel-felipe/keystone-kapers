@@ -204,6 +204,19 @@ function addScore(points){
 }
 
 /* ============ INPUT ============ */
+/* Mapeamento PURO do gamepad (roadmap #1): layout padrão dos navegadores (Xbox/PS/Switch Pro) —
+   D-pad (btns 12–15) ou analógico esquerdo (eixos 0/1, deadzone 0.25) → correr/subir/agachar;
+   A/Cross (btn 0) → saltar; Start/Options (btn 9) → pausa. Função pura, testável (TGP1). */
+function gamepadMap(gp){
+  const o={up:false,down:false,left:false,right:false,jump:false,pause:false};
+  if(!gp)return o;
+  const b=i=>!!(gp.buttons&&gp.buttons[i]&&gp.buttons[i].pressed);
+  const ax=gp.axes||[];
+  o.up=b(12)||ax[1]<-0.25; o.down=b(13)||ax[1]>0.25;
+  o.left=b(14)||ax[0]<-0.25; o.right=b(15)||ax[0]>0.25;
+  o.jump=b(0); o.pause=b(9);
+  return o;
+}
 addEventListener('keydown',e=>{
   keys[e.key]=true;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();
@@ -2558,6 +2571,7 @@ window.KK.test = {
   step(dt){ stepSim(dt); },
   setKey(k,v){ keys[k]=v; },
   key(k){ return !!keys[k]; },
+  gamepadMap(gp){ return gamepadMap(gp); }, // mapeamento puro do gamepad (TGP1)
   pressOnce(k){ keys[k]=true; },
   reset(){ resetGame(); }, // DRY: mesmo caminho de estado inicial do jogo (lives/time via CONFIG)
   setLevel(n){ level=n; startLevel(); },
