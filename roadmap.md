@@ -7,16 +7,21 @@ O ledger detalhado de minors deferred (mapa de recuperação) fica em
 ## Baseline (estado entregue)
 
 - **v1.0-16bit** entregue: tag `v1.0-16bit` → `eb9e02c`; 23/23 tarefas do plano; suíte Playwright 43/43 verde.
+- **v1.1-gamepad** (2026-12-13): gamepad físico (Gamepad API) + tuning do elevador (+40% tempo de travessia, +20% porta aberta); suíte Playwright 49/49 verde.
 - `kk.html` single-file, zero dependências de runtime, UI pt-BR, arte 16-bit procedural (Canvas 2D).
 - Revisão whole-branch (d67f701..HEAD): ✅ entregável, zero Critical/Important.
 
 ---
 
-## 1. Implementar joystick — NOVO (pedido do dono do produto)
+## 1. Implementar joystick — ✅ FEITO (v1.1, 2026-12-13) — gamepad físico
 
-**Prioridade:** alta · **Escopo a decidir:** joystick de toque na tela (mobile) vs gamepad físico vs ambos.
-
-**O que é:** adicionar controle por joystick ao jogo, hoje 100% teclado (setas + espaço).
+**Entregue:** gamepad físico via Gamepad API (`navigator.getGamepads()`), mapeamento padrão dos navegadores
+(Xbox/PlayStation/Switch Pro): D-pad/analógico esquerdo (deadzone 0.25) → correr/subir/agachar · **A/Cross** (btn 0)
+→ saltar · **Start/Options** (btn 9) → pausa; A ou Start na tela título iniciam o jogo (mesma rotina `startGame()` do
+Enter). Merge com teclado é **OR** (nunca clobber — os dois se somam). Polling no loop principal; mapeamento como
+função pura testável (`gamepadMap`, exposta em `KK.test`). Testes novos: **TGP1–TGP6** (suíte agora 49/49).
+Escopo de toque/mobile ficou fora (decisão do dono: só gamepad físico). Commits: `e6def71` (mapeamento puro),
+`388d36b` (integração + testes), `38b2740` (hint pt-BR na tela título).
 
 **Ponto de integração (mapeado):**
 
@@ -26,7 +31,7 @@ O ledger detalhado de minors deferred (mapa de recuperação) fica em
 - Abordagem limpa: uma camada de abstração de input (joystick → escreve no `keys`/vetor de input),
   mantendo o teclado como fonte alternativa coexistente.
 
-**Decisões em aberto:**
+**Decisões (resolvidas na conversa com o dono):**
 
 - **Toque (mobile):** joystick virtual na tela (overlay DOM ou desenho no canvas). Requer ativar
   pointer-events (hoje os overlays têm `pointer-events:none`, `kk.html:28`), preventDefault de
@@ -39,9 +44,11 @@ O ledger detalhado de minors deferred (mapa de recuperação) fica em
 
 ---
 
-## 2. Dinâmica do elevador — aumentar tempo de subida/descida em 40% — NOVO (pedido do dono do produto)
+## 2. Dinâmica do elevador — ✅ FEITO (v1.1, 2026-12-13) — +40% tempo, +20% porta aberta
 
-**Prioridade:** alta · **Esforço:** baixo (constante única) · **Status:** registrado, **não implementado** (a pedido: "Não implemente, registre no roadmap").
+**Entregue:** `ELEV_SPEED` 100 → **71.4** u/s (tempo de subida/descida ×1.4) e `ELEV_HOLD` 0.65 → **0.78** s
+(porta aberta ×1.2) em `kk.html:52`. `ELEV_OPEN`/`ELEV_CLOSE` inalterados. Suíte 49/49 verde — T12/T21/T2.3e
+afirmam fase/posição (não velocidade) e seguiram verdes sem ajuste. Commit: `b86383e`.
 
 **O que é:** o elevador está "muito rápido". Aumentar o tempo de subida e descida em 40% — deixá-lo 40% mais lento.
 
@@ -56,7 +63,7 @@ O ledger detalhado de minors deferred (mapa de recuperação) fica em
 - **Testes:** T12 (paradas nos 4 pisos), T21 (pausa congela cabine) e T2.3e (posição contínua da cabine) afirmam *comportamento/fase/posição* do elevador, não o valor de velocidade — os loops de teste têm margem de sobra, então provavelmente seguem verdes; confirmar ao implementar.
 - **Spec:** SPEC §6 descreve o elevador; se a velocidade 100 u/s estiver ancorada na spec, atualizar (é tuning, decisão do dono).
 
-**Não implementado** — a pedido do dono ("Não implemente, registre no roadmap").
+**Implementado em v1.1** (pedido do dono; interpretação confirmada: +40% no tempo de travessia, +20% na porta aberta).
 
 ---
 
