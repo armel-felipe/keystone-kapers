@@ -1611,3 +1611,33 @@ test('TGP7: gamepad ↓ (analógico) desembarca do elevador durante OPEN — mer
 /* TGP8 (fallback de D-pad via eixos hat) removido: o fallback assumia eixos ±1 e leu o eixo hat
    de controle genérico/D-Input com valor de repouso > 0.5 → gp.down travado (agachar não levantava).
    Revertido em 9aabdcf→revert. D-pad de controle genérico exige o layout real (diagnóstico) — ver roadmap. */
+
+/* ===== Calibração de gamepad (roadmap #5) — TGP9/TGP10 ===== */
+
+test('TGP9: gamepadMap(gp, cal) — fontes calibradas OR baseline; repouso do hat nunca dispara', async ({ page }) => {
+  await openGame(page);
+  const r = await page.evaluate(() => {
+    const gm = window.KK.test.gamepadMap;
+    const mk = () => ({ buttons: Array.from({length:17},()=>({pressed:false,value:0})), axes: Array.from({length:10},()=>0), mapping: '' });
+    const out = {};
+    // baseline puro (sem calibração)
+    let g = mk(); g.buttons[12].pressed = true; out.baseUp = gm(g).up;
+    g = mk(); g.axes[0] = -1; out.baseLeft = gm(g).left;
+    g = mk(); out.nullCal = gm(g, null);
+    // calibração: hat digital no eixo 9 + botões
+    const cal = { left:{axes:[[9,-1]],btns:[]}, right:{axes:[[9,0.5]],btns:[]}, up:{axes:[],btns:[13]},
+                  down:{axes:[],btns:[]}, jump:{axes:[],btns:[0]}, pause:{axes:[],btns:[9]} };
+    g = mk(); g.axes[9] = -1;  out.calLeft = gm(g, cal).left;  out.calLeftNotRight = !gm(g, cal).right;
+    g = mk(); g.axes[9] = 0.5; out.calRight = gm(g, cal).right;
+    g = mk(); g.axes[9] = 3.29; out.restNoTrigger = gm(g,cal).left||gm(g,cal).right||gm(g,cal).up||gm(g,cal).down;
+    g = mk(); g.buttons[13].pressed = true; out.calUp = gm(g, cal).up;
+    g = mk(); g.buttons[0].pressed = true; out.calJump = gm(g, cal).jump;
+    g = mk(); g.buttons[12].pressed = true; out.calBaseStillUp = gm(g, cal).up; // cal não clobbera baseline
+    return out;
+  });
+  expect(r.baseUp).toBe(true); expect(r.baseLeft).toBe(true);
+  expect(r.nullCal.up||r.nullCal.down||r.nullCal.left||r.nullCal.right||r.nullCal.jump||r.nullCal.pause).toBe(false);
+  expect(r.calLeft).toBe(true); expect(r.calLeftNotRight).toBe(true); expect(r.calRight).toBe(true);
+  expect(r.restNoTrigger).toBe(false);
+  expect(r.calUp).toBe(true); expect(r.calJump).toBe(true); expect(r.calBaseStillUp).toBe(true);
+});

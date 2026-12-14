@@ -207,8 +207,11 @@ function addScore(points){
 /* ============ INPUT ============ */
 /* Mapeamento PURO do gamepad (roadmap #1): layout padrão dos navegadores (Xbox/PS/Switch Pro) —
    D-pad (btns 12–15) ou analógico esquerdo (eixos 0/1, deadzone 0.25) → correr/subir/agachar;
-   A/Cross (btn 0) → saltar; Start/Options (btn 9) → pausa. Função pura, testável (TGP1). */
-function gamepadMap(gp){
+   A/Cross (btn 0) → saltar; Start/Options (btn 9) → pausa. Função pura, testável (TGP1).
+   `cal` (roadmap #5, TGP9): fontes calibradas OR baseline — cada ação {axes:[[índice,valor]],btns:[índices]};
+   eixo calibrado dispara quando |valor−calibrado|<0.3 (hat digital: o repouso fora de [-1,1], ex. 3.29 no
+   8BitDo, fica longe dos valores calibrados e nunca dispara falso); botão pressionado dispara. cal=null → só baseline. */
+function gamepadMap(gp,cal){
   const o={up:false,down:false,left:false,right:false,jump:false,pause:false};
   if(!gp)return o;
   const b=i=>!!(gp.buttons&&gp.buttons[i]&&gp.buttons[i].pressed);
@@ -216,6 +219,11 @@ function gamepadMap(gp){
   o.up=b(12)||ax[1]<-0.25; o.down=b(13)||ax[1]>0.25;
   o.left=b(14)||ax[0]<-0.25; o.right=b(15)||ax[0]>0.25;
   o.jump=b(0); o.pause=b(9);
+  if(cal)for(const a of ['up','down','left','right','jump','pause']){
+    const s=cal[a];if(!s)continue;
+    for(const i of (s.btns||[]))if(b(i)){o[a]=true;break;}
+    for(const src of (s.axes||[])){const v=ax[src[0]];if(typeof v==='number'&&Math.abs(v-src[1])<0.3){o[a]=true;break;}}
+  }
   return o;
 }
 /* Estado do gamepad (roadmap #1): polling no loop principal; ações de borda espelham o teclado
@@ -2587,7 +2595,7 @@ window.KK.test = {
   step(dt){ stepSim(dt); },
   setKey(k,v){ keys[k]=v; },
   key(k){ return !!keys[k]; },
-  gamepadMap(gp){ return gamepadMap(gp); }, // mapeamento puro do gamepad (TGP1)
+  gamepadMap(gp,cal){ return gamepadMap(gp,cal); }, // mapeamento puro do gamepad (TGP1/TGP9)
   pollGamepad(){ pollGamepad(); }, // força o polling do gamepad no contexto determinístico de teste (TGP2+)
   pressOnce(k){ keys[k]=true; },
   reset(){ resetGame(); }, // DRY: mesmo caminho de estado inicial do jogo (lives/time via CONFIG)
