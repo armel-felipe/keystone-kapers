@@ -215,14 +215,6 @@ function gamepadMap(gp){
   const ax=gp.axes||[];
   o.up=b(12)||ax[1]<-0.25; o.down=b(13)||ax[1]>0.25;
   o.left=b(14)||ax[0]<-0.25; o.right=b(15)||ax[0]>0.25;
-  /* Controles genéricos (8BitDo/terceiros em modo D-Input) podem reportar o D-pad como eixos
-     "hat" além dos sticks padrão (índice 4+). Varredura conservadora: pares (4,5),(6,7)… como
-     (X,Y); só eixos digitais (|v|>0.5) contam. Controle padrão (4 eixos) não é afetado. */
-  for(let i=4;i+1<ax.length;i+=2){
-    const x=ax[i],y=ax[i+1];
-    if(x<-0.5)o.left=true; else if(x>0.5)o.right=true;
-    if(y<-0.5)o.up=true; else if(y>0.5)o.down=true;
-  }
   o.jump=b(0); o.pause=b(9);
   return o;
 }
