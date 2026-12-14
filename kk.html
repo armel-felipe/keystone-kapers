@@ -26,16 +26,32 @@
   @keyframes b{50%{opacity:0}}
   #msg{position:fixed;top:34%;left:0;right:0;text-align:center;color:#ff0;font-family:'Courier New',monospace;
        font-size:30px;font-weight:bold;text-shadow:3px 3px 0 #000;z-index:4;pointer-events:none}
+  /* Roadmap #5 (TGP10): overlay de calibração de gamepad — mesmo visual 16-bit da tela título. */
+  #calo{position:fixed;inset:0;background:var(--m-navy0);color:var(--m-ivory2);font-family:'Courier New',monospace;
+        letter-spacing:.5px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:6;
+        background-image:repeating-linear-gradient(0deg,rgba(26,50,66,.35) 0 2px,transparent 2px 4px);
+        box-shadow:inset 0 0 0 4px var(--m-metal2),inset 0 0 0 8px var(--m-navy1),inset 0 0 0 10px #000}
+  #calo h2{color:var(--m-gold3);font-size:40px;letter-spacing:4px;margin:0 0 10px;
+           text-shadow:3px 3px 0 var(--m-accent1),6px 6px 0 #000}
+  #calo .prog{color:var(--m-petrol4);font-size:14px;letter-spacing:3px;margin:0 0 18px}
+  #calo .det{color:var(--m-gold2);font-size:16px;min-height:22px;margin:0 0 18px;letter-spacing:1px}
+  #calo .hint{color:var(--m-metal4);font-size:13px;letter-spacing:2px;margin-top:8px}
 </style>
 </head>
 <body>
 <canvas id="cv" width="640" height="480"></canvas>
 <div id="msg"></div>
+<div id="calo" style="display:none">
+  <h2 id="calo-fase">← ESQUERDA</h2>
+  <div class="prog" id="calo-prog">FASE 1/6</div>
+  <div class="det" id="calo-det">&nbsp;</div>
+  <div class="hint">SIGA as fases com o seu controle · ESC PULA · C RECALIBRA</div>
+</div>
 <div id="title">
   <h1>KEYSTONE KAPERS</h1>
   <p class="sub">PERSEGUIÇÃO 16-BIT · SHOPPING COM 4 ANDARES + COBERTURA</p>
   <p><b>←/→</b> correr · <b>Espaço</b> saltar · <b>↓</b> agachar (ou descer escadas / sair do elevador) · <b>↑</b> subir escadas e embarcar no elevador com as portas abertas · <b>P</b> pausa · <b>R</b> reinicia · <b>Esc</b> encerra</p>
-  <p><b>Controle físico:</b> D-pad/analógico move · <b>A</b> saltar · <b>Start</b> pausa — teclado e controle funcionam juntos</p>
+  <p><b>Controle físico:</b> D-pad/analógico move · <b>A</b> saltar · <b>Start</b> pausa — teclado e controle funcionam juntos · <b>C</b> calibra controle novo/estranho</p>
   <p><b>50 s</b> por tentativa (alerta ≤ 10 s). Obstáculo comum: <b>−9 s</b> + 0,75 s de invulnerabilidade. <b>Biplano</b>: agache (↓) — em pé custa 1 vida. <b>Saco/joia</b>: +50 pts / +9 s (teto 50 s; máx. 4 por tentativa). <b>4 vidas</b>; vida extra a cada 10.000 pts.</p>
   <p><b>Capture o ladrão</b> (contato no mesmo piso): 100×s nas fases 1–8 · 200×s nas 9–16 · 300×s nas 17+, em segundos restantes. O ladrão planeja a fuga: escadas, descidas e até o elevador. Na <b>cobertura</b> chama o <b>helicóptero</b> — capture-o antes do embarque concluir ou perderá 1 vida.</p>
   <p class="blink">&gt;&gt; PRESSIONE ENTER (OU A / START) PARA COMEÇAR &lt;&lt;</p>
@@ -230,10 +246,71 @@ function gamepadMap(gp,cal){
    (Start pausa só jogando; A/Start inicia fora de 'playing'). Merge com teclado é OR — nunca clobber. */
 let gp={up:false,down:false,left:false,right:false,jump:false,pause:false};
 let gpPrevPause=false,gpPrevStart=false;
+/* ============ CALIBRAÇÃO DE GAMEPAD (roadmap #5) ============
+   Mapeamento GENÉRICO de qualquer controle: overlay guia o dono por 6 fases (← → ↑ ↓ A Start);
+   cada fase registra as fontes reais (eixos com valor |Δ|>0.05 do repouso + botões pressionados)
+   e salva em localStorage['kk-gpmap:'+gp.id] = {v:1,map,ts} — uma vez por controle, vale entre
+   sessões. Controles padrão (mapping:"standard") funcionam sem calibrar (baseline de gamepadMap).
+   Tecla C recalibra; Esc fecha sem salvar. Máquina de fases roda dentro de pollGamepad
+   (determinística nos testes via T.pollGamepad — TGP10). */
+const CALO_PHASES=[['← ESQUERDA','left'],['→ DIREITA','right'],['↑ CIMA','up'],['↓ BAIXO','down'],['A — SALTAR','jump'],['START — PAUSA','pause']];
+let caloOpen=false,caloPi=0,caloRest=null,caloMap=null,caloWaitingRelease=false,caloAutoDone=false,caloId='';
+function loadCalo(id){try{const o=JSON.parse(localStorage.getItem('kk-gpmap:'+id));return (o&&o.v===1&&o.map)?o.map:null;}catch(e){return null;}}
+function saveCalo(id,map){try{localStorage.setItem('kk-gpmap:'+id,JSON.stringify({v:1,map,ts:Date.now()}));}catch(e){}}
+function startCalo(){
+  caloOpen=true;caloPi=0;caloRest=null;caloWaitingRelease=false;caloId='';caloAutoDone=true; // consome o gatilho automático (uma vez por página)
+  caloMap={up:{axes:[],btns:[]},down:{axes:[],btns:[]},left:{axes:[],btns:[]},right:{axes:[],btns:[]},jump:{axes:[],btns:[]},pause:{axes:[],btns:[]}};
+  document.getElementById('calo').style.display='flex';
+  caloLabel();document.getElementById('calo-det').innerHTML='&nbsp;';
+  // Repouso capturado NA ABERTURA (estado atual do controle conectado): se o dono já estiver com
+  // algo pressionado nesse instante, vira o repouso da fase — sem isso, a primeira pressão seria
+  // engolida como "repouso" e a fase nunca detectaria nada (TGP10 dirige pressão antes do 1º tick).
+  const gps=navigator.getGamepads?navigator.getGamepads():[];
+  for(let i=0;i<gps.length;i++){const g0=gps[i];if(g0&&g0.connected){
+    caloId=g0.id||'';
+    caloRest={axes:(g0.axes||[]).map(v=>typeof v==='number'?v:0),btns:(g0.buttons||[]).map(b=>!!b.pressed)};
+    break;}}
+}
+function closeCalo(){caloOpen=false;document.getElementById('calo').style.display='none';}
+function caloLabel(){
+  document.getElementById('calo-fase').textContent=CALO_PHASES[caloPi][0];
+  document.getElementById('calo-prog').textContent=`FASE ${caloPi+1}/${CALO_PHASES.length}`;
+}
+/* Tick da máquina de fases (chamada de pollGamepad quando caloOpen). Repouso = snapshot do estado
+   no primeiro tick com gamepad visível; cada fase registra o primeiro desvio (|Δeixo|>0.05 ou botão
+   pressionado) e avança quando TUDO volta ao repouso (pressão segurada entre fases não gera registro
+   falso — TGP10 dirige pressão→repouso por fase). */
+function caloTick(g){
+  const det=document.getElementById('calo-det');
+  if(!g||!g.connected){document.getElementById('calo-fase').textContent='AGUARDANDO CONTROLE…';det.innerHTML='&nbsp;';return;}
+  if(!caloId)caloId=g.id;
+  const ax=g.axes||[],bt=g.buttons||[];
+  if(!caloRest){caloRest={axes:ax.map(v=>typeof v==='number'?v:0),btns:bt.map(b=>!!b.pressed)};return;}
+  const restAx=i=>{const r=caloRest.axes[i];return typeof r==='number'?r:0;}; // layout de eixos pode mudar entre fases: repouso ausente conta 0
+  const moved=[],pressed=[];
+  for(let i=0;i<ax.length;i++){const v=ax[i];if(typeof v==='number'&&Math.abs(v-restAx(i))>0.05)moved.push(i);}
+  for(let i=0;i<bt.length;i++){if(bt[i]&&bt[i].pressed)pressed.push(i);}
+  if((moved.length||pressed.length)&&!caloWaitingRelease){
+    const action=CALO_PHASES[caloPi][1];
+    for(const i of moved)caloMap[action].axes.push([i,ax[i]]);
+    for(const i of pressed)caloMap[action].btns.push(i);
+    caloWaitingRelease=true;
+    det.textContent='detectado: '+[...moved.map(i=>`eixo ${i}=${ax[i].toFixed(2)}`),...pressed.map(i=>`botão ${i}`)].join(' · ')+' — solte para avançar';
+  }else if(caloWaitingRelease&&!moved.length&&!pressed.length){
+    caloWaitingRelease=false;caloPi++;
+    if(caloPi>=CALO_PHASES.length){
+      saveCalo(caloId,caloMap);closeCalo();showMsg('CONTROLE CALIBRADO',1.5);return;
+    }
+    caloLabel();det.innerHTML='&nbsp;';
+  }
+}
 function pollGamepad(){
   const gps=navigator.getGamepads?navigator.getGamepads():[];
   let g=null;for(let i=0;i<gps.length;i++){if(gps[i]&&gps[i].connected){g=gps[i];break;}}
-  gp=g?gamepadMap(g):{up:false,down:false,left:false,right:false,jump:false,pause:false};
+  const cal=(g&&g.id)?loadCalo(g.id):null; // mapa calibrado do controle atual (roadmap #5); null → só baseline
+  gp=g?gamepadMap(g,cal):{up:false,down:false,left:false,right:false,jump:false,pause:false};
+  if(caloOpen){caloTick(g);return;} // durante calibração: máquina de fases roda; bordas de Start/A ficam suspensas
+  if(!caloAutoDone&&state==='title'&&g&&g.id&&!cal){caloAutoDone=true;startCalo();return;} // gatilho automático: controle novo sem mapa salvo
   const startNow=gp.jump||gp.pause;
   let consumed=false;
   if(startNow&&!gpPrevStart&&state!=='playing'){startGame();consumed=true;} // consome a borda p/ Start segurado não pausar o jogo recém-iniciado
@@ -245,7 +322,8 @@ addEventListener('keydown',e=>{
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();
   if(e.key==='p'||e.key==='P'){if(state==='playing'){paused=!paused;showMsg(paused?'PAUSA':'',paused?999:0);}}
   if(e.key==='r'||e.key==='R'){if(state==='playing'||state==='gameover')resetGame();}
-  if(e.key==='Escape'){if(state==='playing')endGame();}
+  if(e.key==='Escape'){if(caloOpen){closeCalo();}else if(state==='playing'){endGame();}}
+  if(e.key==='c'||e.key==='C'){startCalo();}
   if(e.key==='Enter'&&state!=='playing'){startGame();}
 });
 addEventListener('keyup',e=>{keys[e.key]=false;});
@@ -2578,9 +2656,9 @@ function stepSim(dt){
 }
 function loop(){
   requestAnimationFrame(loop);
-  pollGamepad(); // gamepad físico (roadmap #1): polling por frame, independente de state (título/jogo/gameover)
+  pollGamepad(); // gamepad físico (roadmap #1): polling por frame, independente de state (título/jogo/gameover); roda a máquina de calibração (roadmap #5)
   const now=performance.now();let dt=Math.min((now-prev)/1000,0.05);prev=now;
-  if(!manualClock)stepSim(dt);
+  if(!manualClock&&!caloOpen)stepSim(dt); // calibração congela a simulação (overlay guia o dono)
   draw();
 }
 window.KK={get state(){return state},get score(){return score},get lives(){return lives},
@@ -2597,6 +2675,7 @@ window.KK.test = {
   key(k){ return !!keys[k]; },
   gamepadMap(gp,cal){ return gamepadMap(gp,cal); }, // mapeamento puro do gamepad (TGP1/TGP9)
   pollGamepad(){ pollGamepad(); }, // força o polling do gamepad no contexto determinístico de teste (TGP2+)
+  startCalo(){ startCalo(); }, // abre o overlay de calibração (TGP10)
   pressOnce(k){ keys[k]=true; },
   reset(){ resetGame(); }, // DRY: mesmo caminho de estado inicial do jogo (lives/time via CONFIG)
   setLevel(n){ level=n; startLevel(); },

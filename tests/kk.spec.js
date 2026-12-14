@@ -1641,3 +1641,58 @@ test('TGP9: gamepadMap(gp, cal) — fontes calibradas OR baseline; repouso do ha
   expect(r.restNoTrigger).toBe(false);
   expect(r.calUp).toBe(true); expect(r.calJump).toBe(true); expect(r.calBaseStillUp).toBe(true);
 });
+
+test('TGP10: calibração completa — fases dirigidas pelo stub, salva por id, runtime usa o mapa; Esc pula; storage corrompido não quebra', async ({ page }) => {
+  await page.addInitScript(PAD_STUB);
+  await openGame(page);
+  // Act 0: Esc pula — nada é salvo
+  await page.evaluate(() => { window.__pad.id='TEST-PAD'; window.KK.test.startCalo(); });
+  await page.keyboard.press('Escape');
+  expect(await page.$eval('#calo', el => el.style.display)).toBe('none');
+  expect(await page.evaluate(() => localStorage.getItem('kk-gpmap:TEST-PAD'))).toBeNull();
+  // Act 1: fluxo completo — dirige as 6 fases mutando o stub (pressão → tick → repouso → tick)
+  const saved = await page.evaluate(async () => {
+    const T = window.KK.test;
+    window.__pad.axes = Array(10).fill(0); // repouso = 0 (hat indexado em 9)
+    const press = async (mut) => { mut(); for(let i=0;i<80;i++) T.pollGamepad(); };
+    const release = async () => { window.__pad.axes = Array(10).fill(0);
+      window.__pad.buttons.forEach(b=>b.pressed=false); for(let i=0;i<80;i++) T.pollGamepad(); };
+    T.startCalo();
+    await press(()=>{ window.__pad.axes[9]=-1; }); await release(); // ←
+    await press(()=>{ window.__pad.axes[9]=1; });  await release(); // →
+    await press(()=>{ window.__pad.axes[9]=-1; window.__pad.axes[1]=-1; }); await release(); // ↑ (eixo 1 < 0)
+    await press(()=>{ window.__pad.axes[9]=1; window.__pad.axes[1]=1; });  await release(); // ↓
+    await press(()=>{ window.__pad.buttons[0].pressed=true; }); await release(); // A
+    await press(()=>{ window.__pad.buttons[9].pressed=true; }); await release(); // Start
+    return JSON.parse(localStorage.getItem('kk-gpmap:TEST-PAD'));
+  });
+  expect(saved.v).toBe(1);
+  expect(saved.map.left.axes).toEqual([[9,-1]]);
+  expect(saved.map.right.axes).toEqual([[9,1]]);
+  expect(saved.map.jump.btns).toEqual([0]);
+  expect(saved.map.pause.btns).toEqual([9]);
+  // Act 2: runtime usa o mapa salvo — hat calibrado move o policial (baseline não cobriria eixo 9)
+  const moved = await page.evaluate(() => {
+    const T = window.KK.test; T.reset(); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.clearObstaclesProbe(); T.placePlayer(300,0); T.placeThief(1700,0);
+    const x0 = T.state().player.x;
+    window.__pad.axes[9] = -1; // valor calibrado p/ ←
+    T.pollGamepad(); for(let i=0;i<10;i++) T.step(0.016);
+    const x1 = T.state().player.x;
+    window.__pad.axes[9] = 0; T.pollGamepad(); T.freeze(false);
+    return { x0, x1 };
+  });
+  expect(moved.x1).toBeLessThan(moved.x0);
+  // Act 3: storage corrompido → fallback gracioso p/ baseline, sem crash
+  await page.evaluate(() => { localStorage.setItem('kk-gpmap:TEST-PAD','{{{corrompido'); });
+  const ok = await page.evaluate(() => {
+    const T = window.KK.test; T.reset(); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.clearObstaclesProbe(); T.placePlayer(300,0); T.placeThief(1700,0);
+    window.__pad.axes = Array(10).fill(0); window.__pad.buttons[14].pressed = true; // baseline: D-pad btn 14
+    T.pollGamepad(); for(let i=0;i<10;i++) T.step(0.016);
+    const x1 = T.state().player.x;
+    window.__pad.buttons[14].pressed = false; T.pollGamepad(); T.freeze(false);
+    return x1;
+  });
+  expect(ok).toBeLessThan(300);
+});
