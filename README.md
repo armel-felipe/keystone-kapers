@@ -6,13 +6,36 @@ Jogo arcade de perseguição inspirado no clássico *Keystone Kapers* (Atarisoft
 
 ## Controles
 
+**Teclado:**
+
 | Tecla | Ação |
 |---|---|
 | **← / →** | correr |
 | **Espaço** | saltar |
 | **↓** | agachar (ou descer escadas / sair do elevador) |
 | **↑** | subir escadas e embarcar no elevador com as portas abertas |
-| **P** | pausa · **R** reinicia · **Esc** encerra · **Enter** começa |
+| **P** | pausa · **R** reinicia · **Esc** encerra · **Enter** começa · **C** calibra controle |
+
+**Gamepad físico** (Gamepad API — teclado e controle funcionam juntos, merge OR):
+
+| Controle | Ação |
+|---|---|
+| D-pad / analógico esquerdo | correr · subir escadas · agachar |
+| **A** (botão 0) | saltar |
+| **Start** (botão 9) | pausa (ou inicia fora do jogo) |
+
+Controles padrão (Xbox/PlayStation/Switch Pro, `mapping:"standard"`) funcionam **sem configurar nada**.
+Controles fora do padrão (ex.: 8BitDo via dongle, exposto pelo Chrome com D-pad como "hat" em eixo próprio)
+são **mapeados pela calibração guiada**:
+
+- **Gatilho automático:** ao abrir o jogo, se houver controle conectado sem calibração salva, o overlay guia
+  as 6 fases (`← → ↑ ↓ A Start`) — cada fase registra quais eixos/botões você acionou.
+- **Manual:** tecla **C** (re)calibra o controle atual a qualquer momento; **Esc** pula (fica só o baseline).
+- **Persistência:** o mapa é salvo em `localStorage` chaveado por `gamepad.id` — calibra uma vez por controle,
+  vale entre sessões. Controle diferente = calibra de novo.
+- **Como funciona:** `gamepadMap(gp, cal)` = baseline padrão **OR** fontes calibradas (eixo dispara quando
+  `|valor − calibrado| < 0.3`; botão pressionado dispara). O valor de repouso de hats fora de [-1,1]
+  (ex.: 3.29 no 8BitDo Ultimate 2C) fica longe dos valores calibrados — nunca dispara falso.
 
 ## Regras
 
@@ -27,10 +50,12 @@ Jogo arcade de perseguição inspirado no clássico *Keystone Kapers* (Atarisoft
 
 ```sh
 npm install          # dependências de teste (Playwright)
-npx playwright test  # suíte completa: 43 testes
+npx playwright test  # suíte completa: 52 testes
+node tests/gp-probe.js  # ferramenta de diagnóstico de gamepad (layout real do controle conectado)
 ```
 
-Os testes dirigem o jogo por hooks determinísticos (`window.KK.test`: seed, freeze/step, probes de nível/vidas/estado) — afirmam comportamento real, sem mocks.
+Os testes dirigem o jogo por hooks determinísticos (`window.KK.test`: seed, freeze/step, probes de nível/vidas/estado,
+`gamepadMap`/`pollGamepad`/`startCalo`) — afirmam comportamento real, sem mocks.
 
 ## Estrutura
 
@@ -38,12 +63,18 @@ Os testes dirigem o jogo por hooks determinísticos (`window.KK.test`: seed, fre
 |---|---|
 | `kk.html` | O jogo: single-file, zero dependências (Canvas 2D + WebAudio, arte 16-bit procedural, UI pt-BR) |
 | `SPEC_Keystone_Kapers_16bit.md` | Spec autoritativa: regras, IA do ladrão, curva de dificuldade, testes T01–T24 |
-| `tests/` | Suíte Playwright (43 testes, T01–T24 mapeados) |
-| `roadmap.md` | Melhorias pós-entrega (joystick, tuning do elevador, calibração do ladrão) |
-| `docs/` | Relatório de alterações + screenshots antes/depois |
+| `tests/` | Suíte Playwright (52 testes: T01–T24 jogo + TGP1–TGP7 gamepad + TGP9–TGP10 calibração) |
+| `tests/gp-probe.js` | Sondagem do gamepad real (fases na tela) — diagnóstico de layouts fora do padrão |
+| `roadmap.md` | Melhorias pós-entrega (joystick, tuning do elevador, calibração, curva do ladrão) |
+| `docs/` | Specs de design, planos, relatório de alterações + screenshots antes/depois |
 
 ## Notas técnicas
 
 - **Determinismo:** RNG semeado (mulberry32) + relógio congelável → testes reprodutíveis.
 - **Buffer 640×480** escalado com `image-rendering: pixelated`.
-- Entrega marcada pela tag **`v1.0-16bit`**.
+- **Gamepad:** `gamepadMap(gp, cal)` é função pura — baseline padrão (botões 12–15 + eixos 0/1, deadzone 0.25)
+  **OR** fontes calibradas; calibração guiada persistida em `localStorage['kk-gpmap:'+gamepad.id]` (schema `{v:1,map,ts}`).
+- **Chrome e gamepad:** o navegador só expõe o gamepad após interação real do usuário (clique físico/tecla) —
+  por isso a calibração vive dentro do jogo, guiando o dono fase a fase.
+- Entregas marcadas pelas tags **`v1.0-16bit`** (jogo base) e **`v1.2-calo`** (gamepad + calibração; a tag
+  `v1.1-gamepad` marca o tuning do elevador).

@@ -8,6 +8,7 @@ O ledger detalhado de minors deferred (mapa de recuperação) fica em
 
 - **v1.0-16bit** entregue: tag `v1.0-16bit` → `eb9e02c`; 23/23 tarefas do plano; suíte Playwright 43/43 verde.
 - **v1.1-gamepad** (2026-12-13): gamepad físico (Gamepad API) + tuning do elevador (+40% tempo de travessia, +20% porta aberta); suíte Playwright 51/51 verde (inclui fixes pós-playtest: saída ↓ e D-pad hat).
+- **v1.2-calo** (2026-12-14): calibração de gamepad genérica (overlay guiado, persistência por `gamepad.id`); suíte Playwright 52/52 verde (TGP9–TGP10).
 - `kk.html` single-file, zero dependências de runtime, UI pt-BR, arte 16-bit procedural (Canvas 2D).
 - Revisão whole-branch (d67f701..HEAD): ✅ entregável, zero Critical/Important.
 
@@ -43,6 +44,41 @@ genérico/D-Input vem como eixos hat índice 4+ — fallback conservador, TGP8).
   testes T01–T24 dirigirem o joystick deterministicamente.
 
 **Restrições a manter:** single-file, zero dependências (joystick procedural, sem assets), UI pt-BR, suíte 43/43 verde.
+
+**Atualização (2026-12-14):** o fallback de D-pad via eixos hat (TGP8) foi **revertido** (`eb2db04`) — assumia
+eixos ±1 e leu o eixo hat de controle D-Input com repouso > 0.5 → agachar travado. O D-pad de controles fora do
+padrão agora é resolvido pela **calibração guiada** (item 5), não por heurística de eixo.
+
+---
+
+## 5. Calibração de gamepad (mapeamento genérico) — ✅ FEITO (v1.2-calo, 2026-12-14)
+
+**Entregue:** calibração guiada embutida no jogo — **qualquer controle conectado** vira jogável após uma
+sequência de ~10 s. Diagnóstico que motivou (sondagem `tests/gp-probe.js`): o Chrome expõe o controle do dono
+(8BitDo Ultimate 2C Wireless, dongle 2.4G) **fora do padrão** — `mapping:""`, 15 botões, 10 eixos, D-pad como
+"hat" no eixo 9 com repouso 3.29 (fora de [-1,1]). Hardcodar esse layout consertaria só este controle; o pedido
+do dono foi mapear **qualquer joystick antes do jogo**.
+
+**Como funciona:**
+
+- **Gatilho automático:** tela título + controle com `id` não-vazio + sem mapa salvo → overlay abre (jogo congela).
+  Tecla **C** recalibra a qualquer momento; **Esc** fecha sem salvar (fica só o baseline).
+- **Fases:** `← → ↑ ↓ A Start` — cada fase registra as fontes reais (eixos com |Δ|>0.05 do repouso + botões
+  pressionados); uma ação pode ter várias fontes (empurrar o analógico durante uma fase também vira fonte).
+- **Persistência:** `localStorage['kk-gpmap:'+gamepad.id]` = `{v:1,map,ts}` — calibra uma vez por controle,
+  vale entre sessões; controle diferente = id diferente = calibra de novo. Storage corrompido → fallback
+  gracioso para o baseline (TGP10 act 3).
+- **Uso:** `gamepadMap(gp, cal)` = baseline padrão (botões 12–15 + eixos 0/1) **OR** fontes calibradas
+  (eixo: `|valor−calibrado|<0.3`; botão: pressionado). Controles padrão (`mapping:"standard"`) funcionam sem
+  calibrar nada. O repouso 3.29 do 8BitDo fica longe dos valores calibrados — nunca dispara falso (TGP9).
+
+**Testes:** TGP9 (fontes calibradas OR baseline; repouso do hat não dispara) e TGP10 (fluxo completo: fases
+dirigidas pelo stub → salva por id → runtime usa o mapa; Esc pula; storage corrompido não quebra). Suíte 52/52.
+Commits: `aa2d593` (gamepadMap+TGP9), `1a33133` (overlay+persistência+TGP10). Design:
+`docs/superpowers/specs/2026-12-14-gamepad-calibration-design.md` · plano:
+`docs/superpowers/plans/2026-12-14-gamepad-calibration.md`.
+
+**Pendente:** playtest humano do dono (confirmar D-pad funcionando + agachar destravado no controle real).
 
 ---
 
