@@ -1607,3 +1607,27 @@ test('TGP7: gamepad ↓ (analógico) desembarca do elevador durante OPEN — mer
   expect(r.exitMode).toBe('walk'); expect(r.exitPass).toBe(0);       // ↓ em OPEN sai (bug corrigido)
   expect(errors).toEqual([]);
 });
+
+test('TGP8: D-pad como eixos hat (índice 4+) — controle genérico/D-Input mapeia', async ({ page }) => {
+  await openGame(page);
+  const r = await page.evaluate(() => {
+    const map = window.KK.test.gamepadMap;
+    // Controle genérico: 4 eixos de stick + hat (4=X, 5=Y). Hat neutro = 0.
+    const mk = () => ({ buttons: Array.from({length:17},()=>({pressed:false,value:0})), axes:[0,0,0,0,0,0] });
+    const out = {};
+    let g = mk(); g.axes[4] = -1; out.hatLeft = map(g).left; out.hatLeftNoRight = !map(g).right;
+    g = mk(); g.axes[4] = 1; out.hatRight = map(g).right;
+    g = mk(); g.axes[5] = -1; out.hatUp = map(g).up;
+    g = mk(); g.axes[5] = 1; out.hatDown = map(g).down;
+    g = mk(); g.axes[4] = 0.1; out.hatDeadzone = map(g).left || map(g).right; // 0.1 < 0.5 → nada
+    // Controle padrão (4 eixos) não é afetado pelo fallback
+    g = mk(); g.axes = [0,0,0,0]; out.standard4 = map(g);
+    return out;
+  });
+  expect(r.hatLeft).toBe(true); expect(r.hatLeftNoRight).toBe(true);
+  expect(r.hatRight).toBe(true);
+  expect(r.hatUp).toBe(true);
+  expect(r.hatDown).toBe(true);
+  expect(r.hatDeadzone).toBe(false);
+  expect(r.standard4.up || r.standard4.down || r.standard4.left || r.standard4.right).toBe(false);
+});
