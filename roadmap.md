@@ -7,7 +7,7 @@ O ledger detalhado de minors deferred (mapa de recuperação) fica em
 ## Baseline (estado entregue)
 
 - **v1.0-16bit** entregue: tag `v1.0-16bit` → `eb9e02c`; 23/23 tarefas do plano; suíte Playwright 43/43 verde.
-- **v1.1-gamepad** (2026-12-13): gamepad físico (Gamepad API) + tuning do elevador (+40% tempo de travessia, +20% porta aberta); suíte Playwright 49/49 verde.
+- **v1.1-gamepad** (2026-12-13): gamepad físico (Gamepad API) + tuning do elevador (+40% tempo de travessia, +20% porta aberta); suíte Playwright 51/51 verde (inclui fixes pós-playtest: saída ↓ e D-pad hat).
 - `kk.html` single-file, zero dependências de runtime, UI pt-BR, arte 16-bit procedural (Canvas 2D).
 - Revisão whole-branch (d67f701..HEAD): ✅ entregável, zero Critical/Important.
 
@@ -19,9 +19,11 @@ O ledger detalhado de minors deferred (mapa de recuperação) fica em
 (Xbox/PlayStation/Switch Pro): D-pad/analógico esquerdo (deadzone 0.25) → correr/subir/agachar · **A/Cross** (btn 0)
 → saltar · **Start/Options** (btn 9) → pausa; A ou Start na tela título iniciam o jogo (mesma rotina `startGame()` do
 Enter). Merge com teclado é **OR** (nunca clobber — os dois se somam). Polling no loop principal; mapeamento como
-função pura testável (`gamepadMap`, exposta em `KK.test`). Testes novos: **TGP1–TGP6** (suíte agora 49/49).
+função pura testável (`gamepadMap`, exposta em `KK.test`). Testes novos: **TGP1–TGP8** (suíte agora 51/51).
 Escopo de toque/mobile ficou fora (decisão do dono: só gamepad físico). Commits: `e6def71` (mapeamento puro),
-`388d36b` (integração + testes), `38b2740` (hint pt-BR na tela título).
+`388d36b` (integração + testes), `38b2740` (hint pt-BR na tela título). Fixes pós-playtest: `5f00a08`
+(saída ↓ do elevador usava `keys[]` cru — agora input mergeado, TGP7) e `9aabdcf` (D-pad de controle
+genérico/D-Input vem como eixos hat índice 4+ — fallback conservador, TGP8).
 
 **Ponto de integração (mapeado):**
 
