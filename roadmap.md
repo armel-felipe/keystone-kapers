@@ -9,6 +9,7 @@ O ledger detalhado de minors deferred (mapa de recuperação) fica em
 - **v1.0-16bit** entregue: tag `v1.0-16bit` → `eb9e02c`; 23/23 tarefas do plano; suíte Playwright 43/43 verde.
 - **v1.1-gamepad** (2026-12-13): gamepad físico (Gamepad API) + tuning do elevador (+40% tempo de travessia, +20% porta aberta); suíte Playwright 51/51 verde (inclui fixes pós-playtest: saída ↓ e D-pad hat).
 - **v1.2-calo** (2026-12-14): calibração de gamepad genérica (overlay guiado, persistência por `gamepad.id`); suíte Playwright 54/54 verde (TGP9–TGP12; TGP11/TGP12 = fixes da review whole-branch).
+- **v1.2.1** (2026-12-14): versionamento (CHANGELOG.md + convenção semver/tags anotadas) + versão visível na tela título (TGP13) + doc dedicada `docs/habilitacao-gamepad.md`; suíte 55/55 verde.
 - `kk.html` single-file, zero dependências de runtime, UI pt-BR, arte 16-bit procedural (Canvas 2D).
 - Revisão whole-branch (d67f701..HEAD): ✅ entregável, zero Critical/Important.
 

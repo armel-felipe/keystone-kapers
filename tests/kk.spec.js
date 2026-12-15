@@ -1761,3 +1761,15 @@ test('TGP12: gatilho automático abre a calibração na tela título; stub sem i
   await page.evaluate(() => { window.__pad.id='AUTO-PAD'; for(let i=0;i<10;i++) window.KK.test.pollGamepad(); });
   expect(await page.$eval('#calo', el => el.style.display)).toBe('none');
 });
+
+/* Versionamento visível (pedido do dono, 2026-12-14): a tela título exibe a versão do jogo —
+   relatórios de bug/playtest passam a identificar a versão sem abrir o console. */
+test('TGP13: tela título exibe a versão (KK.version) — versionamento visível ao jogador', async ({ page }) => {
+  await openGame(page);
+  const r = await page.evaluate(() => ({
+    ver: window.KK.version,
+    footer: (document.querySelector('#title .ver') || {}).textContent || ''
+  }));
+  expect(r.ver).toMatch(/^v\d+\.\d+/);
+  expect(r.footer).toBe(r.ver);
+});

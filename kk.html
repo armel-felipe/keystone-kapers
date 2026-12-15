@@ -36,6 +36,7 @@
   #calo .prog{color:var(--m-petrol4);font-size:14px;letter-spacing:3px;margin:0 0 18px}
   #calo .det{color:var(--m-gold2);font-size:16px;min-height:22px;margin:0 0 18px;letter-spacing:1px}
   #calo .hint{color:var(--m-metal4);font-size:13px;letter-spacing:2px;margin-top:8px}
+  #title .ver{color:var(--m-metal2);font-size:11px;letter-spacing:2px;margin-top:16px}
 </style>
 </head>
 <body>
@@ -55,9 +56,15 @@
   <p><b>50 s</b> por tentativa (alerta ≤ 10 s). Obstáculo comum: <b>−9 s</b> + 0,75 s de invulnerabilidade. <b>Biplano</b>: agache (↓) — em pé custa 1 vida. <b>Saco/joia</b>: +50 pts / +9 s (teto 50 s; máx. 4 por tentativa). <b>4 vidas</b>; vida extra a cada 10.000 pts.</p>
   <p><b>Capture o ladrão</b> (contato no mesmo piso): 100×s nas fases 1–8 · 200×s nas 9–16 · 300×s nas 17+, em segundos restantes. O ladrão planeja a fuga: escadas, descidas e até o elevador. Na <b>cobertura</b> chama o <b>helicóptero</b> — capture-o antes do embarque concluir ou perderá 1 vida.</p>
   <p class="blink">&gt;&gt; PRESSIONE ENTER (OU A / START) PARA COMEÇAR &lt;&lt;</p>
+  <div class="ver" id="kkver"></div>
 </div>
 
 <script>
+/* Versionamento visível (pedido do dono, 2026-12-14): fonte única da versão — exibida no rodapé da
+   tela título e exposta em KK.version. Convenção: semver (vMAJOR.MINOR.PATCH) + tag git anotada;
+   histórico em CHANGELOG.md. */
+const KK_VERSION='v1.2.1';
+document.getElementById('kkver').textContent=KK_VERSION;
 /* ============ CONFIG ============ */
 /* Tunáveis centrais (Tarefa 1.1). Valores conforme SPEC §3.1/§4.1. */
 const CONFIG={
@@ -2673,7 +2680,7 @@ function loop(){
   if(!manualClock&&!caloOpen)stepSim(dt); // calibração congela a simulação (overlay guia o dono)
   draw();
 }
-window.KK={get state(){return state},get score(){return score},get lives(){return lives},
+window.KK={get version(){return KK_VERSION},get state(){return state},get score(){return score},get lives(){return lives},
   get level(){return level},get playerX(){return player.x},get thiefX(){return thief.x},
   get camX(){return camX},get timeLeft(){return timeLeft},
   get playerFloor(){return player.floor},get thiefFloor(){return thief.floor},

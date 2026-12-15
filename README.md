@@ -26,7 +26,8 @@ Jogo arcade de perseguição inspirado no clássico *Keystone Kapers* (Atarisoft
 
 Controles padrão (Xbox/PlayStation/Switch Pro, `mapping:"standard"`) funcionam **sem configurar nada**.
 Controles fora do padrão (ex.: 8BitDo via dongle, exposto pelo Chrome com D-pad como "hat" em eixo próprio)
-são **mapeados pela calibração guiada**:
+são **mapeados pela calibração guiada** — funcionamento completo em
+[`docs/habilitacao-gamepad.md`](docs/habilitacao-gamepad.md):
 
 - **Gatilho automático:** ao abrir o jogo, se houver controle conectado sem calibração salva, o overlay guia
   as 6 fases (`← → ↑ ↓ A Start`) — cada fase registra quais eixos/botões você acionou.
@@ -50,7 +51,7 @@ são **mapeados pela calibração guiada**:
 
 ```sh
 npm install          # dependências de teste (Playwright)
-npx playwright test  # suíte completa: 54 testes
+npx playwright test  # suíte completa: 55 testes
 node tests/gp-probe.js  # ferramenta de diagnóstico de gamepad (layout real do controle conectado)
 ```
 
@@ -63,8 +64,10 @@ Os testes dirigem o jogo por hooks determinísticos (`window.KK.test`: seed, fre
 |---|---|
 | `kk.html` | O jogo: single-file, zero dependências (Canvas 2D + WebAudio, arte 16-bit procedural, UI pt-BR) |
 | `SPEC_Keystone_Kapers_16bit.md` | Spec autoritativa: regras, IA do ladrão, curva de dificuldade, testes T01–T24 |
-| `tests/` | Suíte Playwright (54 testes: T01–T24 jogo + TGP1–TGP7 gamepad + TGP9–TGP12 calibração) |
+| `tests/` | Suíte Playwright (55 testes: T01–T24 jogo + TGP1–TGP7 gamepad + TGP9–TGP13 calibração/versionamento) |
 | `tests/gp-probe.js` | Sondagem do gamepad real (fases na tela) — diagnóstico de layouts fora do padrão |
+| `CHANGELOG.md` | Histórico de versões + convenção de versionamento (semver + tags anotadas) |
+| `docs/habilitacao-gamepad.md` | Como o jogo habilita qualquer controle (portão do navegador, calibração, persistência, troubleshooting) |
 | `roadmap.md` | Melhorias pós-entrega (joystick, tuning do elevador, calibração, curva do ladrão) |
 | `docs/` | Specs de design, planos, relatório de alterações + screenshots antes/depois |
 
@@ -76,5 +79,6 @@ Os testes dirigem o jogo por hooks determinísticos (`window.KK.test`: seed, fre
   **OR** fontes calibradas; calibração guiada persistida em `localStorage['kk-gpmap:'+gamepad.id]` (schema `{v:1,map,ts}`).
 - **Chrome e gamepad:** o navegador só expõe o gamepad após interação real do usuário (clique físico/tecla) —
   por isso a calibração vive dentro do jogo, guiando o dono fase a fase.
-- Entregas marcadas pelas tags **`v1.0-16bit`** (jogo base) e **`v1.2-calo`** (gamepad + calibração; a tag
-  `v1.1-gamepad` marca o tuning do elevador).
+- Entregas marcadas pelas tags **`v1.0-16bit`** (jogo base), **`v1.1-gamepad`** (gamepad + tuning do
+  elevador) e **`v1.2-calo`** (calibração de gamepad); a partir de **`v1.2.1`** vale a convenção semver +
+  tag anotada (histórico em `CHANGELOG.md`). A versão atual aparece no rodapé da tela título.
