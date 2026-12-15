@@ -50,7 +50,7 @@ são **mapeados pela calibração guiada**:
 
 ```sh
 npm install          # dependências de teste (Playwright)
-npx playwright test  # suíte completa: 52 testes
+npx playwright test  # suíte completa: 54 testes
 node tests/gp-probe.js  # ferramenta de diagnóstico de gamepad (layout real do controle conectado)
 ```
 
@@ -63,7 +63,7 @@ Os testes dirigem o jogo por hooks determinísticos (`window.KK.test`: seed, fre
 |---|---|
 | `kk.html` | O jogo: single-file, zero dependências (Canvas 2D + WebAudio, arte 16-bit procedural, UI pt-BR) |
 | `SPEC_Keystone_Kapers_16bit.md` | Spec autoritativa: regras, IA do ladrão, curva de dificuldade, testes T01–T24 |
-| `tests/` | Suíte Playwright (52 testes: T01–T24 jogo + TGP1–TGP7 gamepad + TGP9–TGP10 calibração) |
+| `tests/` | Suíte Playwright (54 testes: T01–T24 jogo + TGP1–TGP7 gamepad + TGP9–TGP12 calibração) |
 | `tests/gp-probe.js` | Sondagem do gamepad real (fases na tela) — diagnóstico de layouts fora do padrão |
 | `roadmap.md` | Melhorias pós-entrega (joystick, tuning do elevador, calibração, curva do ladrão) |
 | `docs/` | Specs de design, planos, relatório de alterações + screenshots antes/depois |

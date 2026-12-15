@@ -290,13 +290,25 @@ function caloTick(g){
   const moved=[],pressed=[];
   for(let i=0;i<ax.length;i++){const v=ax[i];if(typeof v==='number'&&Math.abs(v-restAx(i))>0.05)moved.push(i);}
   for(let i=0;i<bt.length;i++){if(bt[i]&&bt[i].pressed)pressed.push(i);}
-  if((moved.length||pressed.length)&&!caloWaitingRelease){
-    const action=CALO_PHASES[caloPi][1];
+  const action=CALO_PHASES[caloPi][1];
+  if(!caloWaitingRelease){
+    if(!moved.length&&!pressed.length)return;
     for(const i of moved)caloMap[action].axes.push([i,ax[i]]);
     for(const i of pressed)caloMap[action].btns.push(i);
     caloWaitingRelease=true;
     det.textContent='detectado: '+[...moved.map(i=>`eixo ${i}=${ax[i].toFixed(2)}`),...pressed.map(i=>`botão ${i}`)].join(' · ')+' — solte para avançar';
-  }else if(caloWaitingRelease&&!moved.length&&!pressed.length){
+    return;
+  }
+  // Aguardando repouso (I-1): eixo analógico mantém a deflexão EXTREMA registrada (a primeira detecção
+  // é dependente do timing — empurrão lento registraria valor próximo do repouso → ação travaria ON);
+  // fontes novas que surgirem durante a espera também contam (design: uma ação pode ter várias fontes).
+  for(const src of caloMap[action].axes){
+    const v=ax[src[0]];
+    if(typeof v==='number'&&Math.abs(v-restAx(src[0]))>Math.abs(src[1]-restAx(src[0])))src[1]=v;
+  }
+  for(const i of moved){if(!caloMap[action].axes.some(s=>s[0]===i))caloMap[action].axes.push([i,ax[i]]);}
+  for(const i of pressed){if(!caloMap[action].btns.includes(i))caloMap[action].btns.push(i);}
+  if(!moved.length&&!pressed.length){
     caloWaitingRelease=false;caloPi++;
     if(caloPi>=CALO_PHASES.length){
       saveCalo(caloId,caloMap);closeCalo();showMsg('CONTROLE CALIBRADO',1.5);return;

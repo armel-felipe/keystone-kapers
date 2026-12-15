@@ -1696,3 +1696,68 @@ test('TGP10: calibração completa — fases dirigidas pelo stub, salva por id, 
   });
   expect(ok).toBeLessThan(300);
 });
+
+/* I-1 (review v1.2): fonte analógica calibrada registra a deflexão EXTREMA (não a primeira detecção,
+   que é dependente do timing) — repouso nunca dispara, deflexão total sempre dispara. */
+test('TGP11: fonte analógica calibrada rastreia a deflexão extrema — repouso não dispara (I-1)', async ({ page }) => {
+  await page.addInitScript(PAD_STUB);
+  await openGame(page);
+  const saved = await page.evaluate(() => {
+    const T = window.KK.test;
+    window.__pad.id='ANALOG-PAD';
+    window.__pad.axes = Array(10).fill(0);
+    const tick = () => T.pollGamepad();
+    T.startCalo();
+    // Fase ←: empurrão analógico LENTO — primeira detecção 0.1, depois deflexão total -1, solta
+    window.__pad.axes[2] = 0.1; for(let i=0;i<10;i++) tick();
+    window.__pad.axes[2] = -1;  for(let i=0;i<10;i++) tick();
+    window.__pad.axes[2] = 0;   for(let i=0;i<10;i++) tick();
+    // Demais fases: hat digital no eixo 9 (pressão → repouso por fase)
+    const press = (mut) => { mut(); for(let i=0;i<80;i++) tick(); };
+    const release = () => { window.__pad.axes = Array(10).fill(0); window.__pad.buttons.forEach(b=>b.pressed=false); for(let i=0;i<80;i++) tick(); };
+    press(()=>{ window.__pad.axes[9]=1; }); release();                                    // →
+    press(()=>{ window.__pad.axes[9]=-1; window.__pad.axes[1]=-1; }); release();            // ↑
+    press(()=>{ window.__pad.axes[9]=1; window.__pad.axes[1]=1; }); release();              // ↓
+    press(()=>{ window.__pad.buttons[0].pressed=true; }); release();                        // A
+    press(()=>{ window.__pad.buttons[9].pressed=true; }); release();                        // Start
+    return JSON.parse(localStorage.getItem('kk-gpmap:ANALOG-PAD'));
+  });
+  expect(saved.v).toBe(1);
+  // A fonte do eixo analógico registrado é a deflexão extrema (-1), não a primeira detecção (0.1)
+  expect(saved.map.left.axes).toContainEqual([2,-1]);
+  // Runtime: deflexão total dispara; repouso (0) NUNCA dispara (|0−(−1)|=1 > 0.3)
+  const r = await page.evaluate((map) => {
+    const gm = window.KK.test.gamepadMap;
+    const mk = () => ({ buttons: Array.from({length:17},()=>({pressed:false,value:0})), axes: Array.from({length:10},()=>0), mapping:'' });
+    let g = mk(); g.axes[2] = -1; const fires = gm(g, map).left;
+    g = mk(); const restNo = gm(g, map).left;
+    return { fires, restNo };
+  }, saved.map);
+  expect(r.fires).toBe(true);
+  expect(r.restNo).toBe(false);
+});
+
+/* I-2 (review v1.2): gatilho automático — o fluxo primário do dono (controle novo → overlay abre sozinho
+   na tela título) precisa de cobertura de regressão, incluindo a semântica "uma vez por página" (caloAutoDone). */
+test('TGP12: gatilho automático abre a calibração na tela título; stub sem id não dispara; controle já calibrado não reabre', async ({ page }) => {
+  await page.addInitScript(PAD_STUB);
+  await openGame(page);
+  // Stub sem id (como no resto da suíte): nunca dispara o gatilho automático
+  await page.evaluate(() => { for(let i=0;i<10;i++) window.KK.test.pollGamepad(); });
+  expect(await page.$eval('#calo', el => el.style.display)).toBe('none');
+  // Controle com id na tela título → overlay abre sozinho
+  await page.evaluate(() => { window.__pad.id='AUTO-PAD'; window.KK.test.pollGamepad(); });
+  expect(await page.$eval('#calo', el => el.style.display)).toBe('flex');
+  // Esc pula — e NÃO reabre (caloAutoDone: uma vez por página)
+  await page.keyboard.press('Escape');
+  expect(await page.$eval('#calo', el => el.style.display)).toBe('none');
+  await page.evaluate(() => { for(let i=0;i<10;i++) window.KK.test.pollGamepad(); });
+  expect(await page.$eval('#calo', el => el.style.display)).toBe('none');
+  expect(await page.evaluate(() => localStorage.getItem('kk-gpmap:AUTO-PAD'))).toBeNull();
+  // Controle já calibrado (mapa salvo) → gatilho automático não dispara após reload
+  await page.evaluate(() => { localStorage.setItem('kk-gpmap:AUTO-PAD', JSON.stringify({v:1,map:{},ts:1})); });
+  await page.reload();
+  await page.waitForFunction(() => window.KK && window.KK.test && window.KK.test.ready);
+  await page.evaluate(() => { window.__pad.id='AUTO-PAD'; for(let i=0;i<10;i++) window.KK.test.pollGamepad(); });
+  expect(await page.$eval('#calo', el => el.style.display)).toBe('none');
+});

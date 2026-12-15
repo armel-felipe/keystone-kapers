@@ -8,7 +8,7 @@ O ledger detalhado de minors deferred (mapa de recuperação) fica em
 
 - **v1.0-16bit** entregue: tag `v1.0-16bit` → `eb9e02c`; 23/23 tarefas do plano; suíte Playwright 43/43 verde.
 - **v1.1-gamepad** (2026-12-13): gamepad físico (Gamepad API) + tuning do elevador (+40% tempo de travessia, +20% porta aberta); suíte Playwright 51/51 verde (inclui fixes pós-playtest: saída ↓ e D-pad hat).
-- **v1.2-calo** (2026-12-14): calibração de gamepad genérica (overlay guiado, persistência por `gamepad.id`); suíte Playwright 52/52 verde (TGP9–TGP10).
+- **v1.2-calo** (2026-12-14): calibração de gamepad genérica (overlay guiado, persistência por `gamepad.id`); suíte Playwright 54/54 verde (TGP9–TGP12; TGP11/TGP12 = fixes da review whole-branch).
 - `kk.html` single-file, zero dependências de runtime, UI pt-BR, arte 16-bit procedural (Canvas 2D).
 - Revisão whole-branch (d67f701..HEAD): ✅ entregável, zero Critical/Important.
 
@@ -72,8 +72,10 @@ do dono foi mapear **qualquer joystick antes do jogo**.
   (eixo: `|valor−calibrado|<0.3`; botão: pressionado). Controles padrão (`mapping:"standard"`) funcionam sem
   calibrar nada. O repouso 3.29 do 8BitDo fica longe dos valores calibrados — nunca dispara falso (TGP9).
 
-**Testes:** TGP9 (fontes calibradas OR baseline; repouso do hat não dispara) e TGP10 (fluxo completo: fases
-dirigidas pelo stub → salva por id → runtime usa o mapa; Esc pula; storage corrompido não quebra). Suíte 52/52.
+**Testes:** TGP9 (fontes calibradas OR baseline; repouso do hat não dispara), TGP10 (fluxo completo: fases
+dirigidas pelo stub → salva por id → runtime usa o mapa; Esc pula; storage corrompido não quebra), TGP11 (fonte
+analógica rastreia a deflexão extrema — review I-1) e TGP12 (gatilho automático + semântica uma-vez-por-página —
+review I-2). Suíte 54/54.
 Commits: `aa2d593` (gamepadMap+TGP9), `1a33133` (overlay+persistência+TGP10). Design:
 `docs/superpowers/specs/2026-12-14-gamepad-calibration-design.md` · plano:
 `docs/superpowers/plans/2026-12-14-gamepad-calibration.md`.
