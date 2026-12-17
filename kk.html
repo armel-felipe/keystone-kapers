@@ -2339,6 +2339,15 @@ const bgCan=document.createElement('canvas');
 bgCan.width=WORLD_W;bgCan.height=H;
 const bgCtx=bgCan.getContext('2d');
 bgCtx.imageSmoothingEnabled=false;
+/* Tarefa 4 (art-overhaul): PARALLAX — 1 camada extra (fator 0.5 da câmera). O cenário é uma secção do
+   prédio (bandas opacas), então a única região onde "o mundo além" aparece é a faixa de céu do telhado
+   (HUD..RL). Essa camada distante (skyline + lua + estrelas) vive num SEGUNDO canvas offscreen
+   (parCan, WORLD_W×H ≈ 3.7 MB) e é blitada em draw() com deslocamento cameraX*0.5. Reconstruído 1x por
+   fase (clear+redraw, nunca duplicado) — sem alocação por frame. Decisão registrada no commit. */
+const parCan=document.createElement('canvas');
+parCan.width=WORLD_W;parCan.height=H;
+const parCtx=parCan.getContext('2d');
+parCtx.imageSmoothingEnabled=false;
 let bgLevel=-1; // fase cujo fundo está em cache (-1 = ainda não construído)
 function rebuildBackground(){
   const main=ctx;ctx=bgCtx; // troca temporária de contexto: R()/drawFloorBG/dith alvo=bgCtx
@@ -2351,6 +2360,7 @@ function rebuildBackground(){
        elevador (agora via drawElevBack/drawElevFront) saíram do cache — são dinâmicos. O cache fica só
        com o estático por fase (§11.6): paredes/vitrines/piso/telhado. */
   }finally{ctx=main;} // restaura o contexto principal (sempre, mesmo com exceção)
+  buildParallax(); // Tarefa 4: camada distante (parallax) — também 1x por fase, ctx restaurado acima
 }
 function ensureBackground(){if(bgLevel!==level){rebuildBackground();bgLevel=level;}}
 /* ============ TAREFA 6.4 — SPRITES 16-BIT: OBSTÁCULOS, ITENS, ELEVADOR, ESCADAS, HÉLICE (SPEC §11.3/§11.4) ============
@@ -2611,9 +2621,13 @@ function modSign(cx,y,text,bg,fg){
   ctx.fillStyle=fg;ctx.fillText(text,cx,y+1);
   ctx.textAlign='left';ctx.textBaseline='alphabetic';
 }
-/* Parede de fundo (dither 2 tons) + sancas (cornija) no topo + rodapé na base. */
+/* Parede de fundo (dither 2 tons) + sancas (cornija) no topo + rodapé na base.
+   Tarefa 4 (art-overhaul): painelamento — frisos verticais a cada vão + cinta horizontal (meia-altura) e
+   faixa de luz no topo (luz em cima, sombra embaixo) para dar profundidade sem tocar a colisão. */
 function modWall(L,th){
   dith(BX0,L-BH+4,BX1-BX0,BH-12,th.wall[0],th.wall[1]);
+  for(let x=BX0+40;x<BX1;x+=120)R(x,L-BH+6,1,BH-16,th.rodape); // friso vertical (painel)
+  R(BX0,L-BH+26,BX1-BX0,1,th.trim);                              // cinta/trilho horizontal
   R(BX0,L-BH,BX1-BX0,4,th.trim);R(BX0,L-BH,BX1-BX0,1,th.accent2);          // sanca/cornija
   R(BX0,L-8,BX1-BX0,4,th.rodape);R(BX0,L-8,BX1-BX0,1,th.trim);             // rodapé
 }
@@ -2628,11 +2642,16 @@ function modPillars(L,th){
   for(const px of [170,320,470,870,1020,1170,1570,1720])
     if(px>BX0&&px<BX1){R(px-4,L-BH+4,8,BH-12,th.trim);R(px-4,L-BH+4,2,BH-12,th.accent2);R(px+2,L-BH+4,2,BH-12,th.rodape);}
 }
-/* Luminárias de teto com glow suave. */
+/* Luminárias de teto com glow suave. Tarefa 4: haste de suspensão + cone de luz + poça no piso (luz dourada). */
 function modLamps(L,th){
   for(let x=BX0+60;x<BX1;x+=160){
-    R(x-10,L-BH+5,20,3,MAT.gold[3]);R(x-10,L-BH+5,20,1,MAT.gold[4]);
-    ctx.fillStyle='rgba(255,224,102,.07)';ctx.fillRect(x-30,L-BH+8,60,BH-14);}
+    R(x,L-BH+2,1,3,MAT.metal[2]);                                             // haste
+    R(x-10,L-BH+5,20,3,MAT.gold[3]);R(x-10,L-BH+5,20,1,MAT.gold[4]);            // luminária (luz topo)
+    ctx.fillStyle='rgba(255,224,102,.07)';ctx.fillRect(x-30,L-BH+8,60,BH-14);   // glow difuso
+    ctx.fillStyle='rgba(255,224,102,.09)';ctx.beginPath();                       // cone de luz até o piso
+    ctx.moveTo(x-8,L-BH+8);ctx.lineTo(x+8,L-BH+8);ctx.lineTo(x+20,L-4);ctx.lineTo(x-20,L-4);ctx.closePath();ctx.fill();
+    R(x-16,L-5,32,1,'rgba(255,224,102,.14)');                                    // poça de luz no piso
+  }
 }
 /* Conteúdo da vitrine por identidade de andar (manequins / telas / blocos / joias). */
 function modVitrineContent(cx,L,th,f,i){
@@ -2663,6 +2682,9 @@ function modVitrine(cx,L,th,f,i){
   ctx.fillStyle='rgba(255,255,255,.10)';                   // reflexo discreto no vidro
   ctx.beginPath();ctx.moveTo(x0+6,top+h);ctx.lineTo(x0+w-14,top);ctx.lineTo(x0+w-4,top);ctx.lineTo(x0+16,top+h);ctx.closePath();ctx.fill();
   R(x0,top,w,1,MAT.metal[4]);                               // brilho do topo do vidro
+  /* Tarefa 4: tubo de neon sob a vitrine (cor de acento do andar) + etiquetas de preço. */
+  R(x0+2,top+h-1,w-4,1,th.accent2);                           // neon inferior
+  for(let s=0;s<3;s++)R(cx-24+s*20,top+h-4,6,3,MAT.ivory[2]);   // etiquetas de preço
 }
 /* Fachada de um andar: letreiro + vitrines por bahn. */
 function modShopfront(f,L,th){
@@ -2673,40 +2695,69 @@ function drawFloorBG(f){
   const th=FLOOR_THEME[f%4],L=line(f);
   modWall(L,th);modFloorDeck(L,th);modPillars(L,th);modLamps(L,th);modShopfront(f,L,th);
 }
+/* ============ PARALLAX (Tarefa 4 — art-overhaul): camada distante 1x, fator 0.5 ============
+   O prédio é uma secção opaca; só a faixa de céu do telhado (HUD..RL) mostra "o mundo além". Essa camada
+   (skyline distante em duas profundidades + lua + estrelas) é construída 1x por fase em parCan e blitada
+   em draw() com cameraX*0.5 (desliza metade da câmera → profundidade). Recortada à faixa HUD..RL-16 para
+   ficar atrás da ventilação/mureta. Sem hex avulso: só rampas de MAT dessaturadas. */
+function buildParallax(){
+  const main=ctx;ctx=parCtx; // mesma troca de contexto de rebuildBackground (R()/dith alvo=parCtx)
+  try{
+    parCtx.setTransform(1,0,0,1,0,0);
+    parCtx.clearRect(0,0,WORLD_W,H);
+    drawParallaxSky();
+  }finally{ctx=main;}
+}
+function drawParallaxSky(){
+  const RL=line(ROOF),base=RL-16; // base da skyline distante = topo da ventilação (recorte esconde o resto)
+  // estrelas discretas (deslizam com o parallax → sensação de infinito)
+  for(let i=0;i<60;i++){const x=(i*173+40)%WORLD_W,y=HUD+2+(i*97)%(base-HUD-8);R(x,y,1,1,i%3?MAT.ivory[0]:MAT.ivory[1]);}
+  // lua cheia com halo quente (distante, desliza devagar)
+  const mx=210,my=HUD+16;
+  ctx.fillStyle='rgba(255,247,192,.10)';ctx.beginPath();ctx.arc(mx,my,17,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=MAT.ivory[3];ctx.beginPath();ctx.arc(mx,my,9,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=MAT.ivory[1];ctx.beginPath();ctx.arc(mx-3,my+3,6,0,Math.PI*2);ctx.fill(); // sombra/cratera
+  // skyline distante — camada mais fundida (silhueta escura, sem janelas)
+  for(let x=0;x<WORLD_W;x+=44){
+    const h=8+((x*7919)%18),w=28+((x*104729)%14);
+    R(x,base-h,w,h,MAT.petrol[0]);
+    if((x*31)%7===0)R(x+(w>>1),base-h-5,1,5,MAT.petrol[1]); // antena pontual
+  }
+  // skyline distante — camada nearer (um tom acima, janelas acesas douradas)
+  for(let x=22;x<WORLD_W;x+=60){
+    const h=5+((x*6151)%11),w=24+((x*22699)%12);
+    R(x,base-h,w,h,MAT.navy[1]);R(x,base-h,w,1,MAT.navy[2]); // topo iluminado
+    for(let wy=base-h+3;wy<base-2;wy+=5)for(let wx=x+2;wx<x+w-2;wx+=6)if(((wx*17+wy*29)>>2)%6===0)R(wx,wy,2,2,MAT.gold[1]);
+  }
+}
 /* ============ COBERTURA (Tarefa 6.3 — SPEC §11.2): céu, skyline, mureta, ventilação, heliporto ============
-   Orçamento vertical (y=60..112, 52px acima da linha do telhado RL=112): céu 60..~80; skyline distante
-   ergue-se de RL até ~78 (atrás de tudo); mureta (parapeto) RL-8..RL; ventilação sobre o deck; helicóptero
-   em pairio ocupa ~74..97 (desenhado POR CIMA em draw()), com folga sob o HUD (0..60). DEPARTING já sobe a
-   y≈-8 (fora de tela) — comportamento pré-existente, preservado. */
+   Orçamento vertical (y=60..112, 52px acima da linha do telhado RL=112): céu 60..~80; a skyline distante
+   agora vive na camada de PARALLAX (drawParallaxSky, desliza a 0.5) — aqui ficam só o gradiente, o deck,
+   a mureta (parapeto) RL-8..RL, a ventilação e o heliporto. Helicóptero em pairio ocupa ~74..97 (desenhado
+   POR CIMA em draw()), com folga sob o HUD (0..60). DEPARTING já sobe a y≈-8 (fora de tela) — preservado. */
 function drawRoofBG(){
   const RL=line(ROOF),top=HUD;
   // céu: gradiente em faixas (marinho escuro no topo → petróleo claro no horizonte)
   const sky=[MAT.navy[0],MAT.navy[1],MAT.petrol[1],MAT.petrol[2],MAT.petrol[3]];
   const band=Math.ceil((RL-top)/sky.length);
   sky.forEach((c,i)=>R(0,top+i*band,WORLD_W,band,c));
-  // estrelas/nuvens discretas no topo
-  for(let i=0;i<40;i++){const x=(i*173+40)%WORLD_W,y=top+4+(i*97)%(band*2);R(x,y,1,1,i%3?MAT.ivory[0]:MAT.ivory[1]);}
-  // skyline distante: silhueta de prédios erguendo-se da linha do telhado (atrás de mureta/ventilação)
-  /* Tarefa 6.4 (carry-forward 6.3): altura máxima reduzida (14+22 → 10+13) para dar folga ao rotor do
-     helicóptero (~y79 em pairio) sobre os topos — antes os prédios mais altos (topo y76) cruzavam o rotor. */
-  for(let x=0;x<WORLD_W;x+=56){
-    const h=10+((x*7919)%14),w=34+((x*104729)%14);
-    R(x,RL-h,w,h,MAT.petrol[0]);R(x,RL-h,w,2,MAT.petrol[1]);
-    for(let wy=RL-h+4;wy<RL-4;wy+=6)for(let wx=x+3;wx<x+w-3;wx+=7)if(((wx*31+wy*17)>>3)%5===0)R(wx,wy,2,2,MAT.gold[1]);
-  }
-  // deck do telhado (superfície de passagem, pés em RL) + laje com espessura
+  // deck do telhado (superfície de passagem, pés em RL) + laje com espessura + grejas de drenagem
   R(BX0-4,RL,WORLD_W-BX0*2+8,4,MAT.metal[2]);R(BX0-4,RL,WORLD_W-BX0*2+8,1,MAT.metal[4]);
   for(let x=BX0;x<BX1;x+=32)R(x,RL-2,16,2,MAT.metal[3]);
-  // mureta (parapeto): muro baixo na borda do telhado (assenta sobre o deck), com coroamento
+  for(let x=BX0+8;x<BX1;x+=64)R(x,RL+1,8,1,MAT.metal[0]); // greja/sombra de drenagem no deck
+  // mureta (parapeto): muro baixo na borda do telhado, coroamento merlonado (luz no topo, sombra na base)
   R(BX0-4,RL-8,BX1-BX0+8,8,MAT.metal[1]);R(BX0-4,RL-8,BX1-BX0+8,1,MAT.metal[3]);
-  for(let x=BX0;x<BX1;x+=24)R(x,RL-6,2,2,MAT.metal[0]);
-  // ventilação: caixas/dutos sobre o deck (atrás da mureta), em pontos fixos
+  for(let x=BX0;x<BX1;x+=24){R(x,RL-10,12,2,MAT.metal[2]);R(x,RL-6,2,2,MAT.metal[0]);} // merlons + junta
+  // ventilação: caixas/dutos com aletas + ventilador sugerido (atrás da mureta), em pontos fixos
   for(const vx of [300,700,1200,1600]){
-    R(vx,RL-16,26,8,MAT.metal[2]);R(vx,RL-16,26,2,MAT.metal[4]);R(vx+4,RL-20,6,4,MAT.metal[3]);R(vx+16,RL-19,8,3,MAT.metal[1]);}
+    R(vx,RL-16,26,8,MAT.metal[2]);R(vx,RL-16,26,2,MAT.metal[4]);R(vx+4,RL-20,6,4,MAT.metal[3]);R(vx+16,RL-19,8,3,MAT.metal[1]);
+    for(let s=0;s<4;s++)R(vx+2+s*6,RL-14,4,1,MAT.metal[0]); // aletas/grade
+    ctx.strokeStyle=MAT.metal[3];ctx.lineWidth=1;ctx.beginPath();ctx.arc(vx+13,RL-12,3,0,Math.PI*2);ctx.stroke();} // duto ventilador
   // marcação do heliporto: círculo + "H" pintado no deck, no ponto de pouso real (heliX da fase)
   const hx=heliX;
   ctx.strokeStyle=MAT.gold[2];ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(hx,RL+2,26,4,0,0,Math.PI*2);ctx.stroke();
   R(hx-8,RL-1,4,3,MAT.gold[2]);R(hx+5,RL-1,4,3,MAT.gold[2]);R(hx-4,RL,9,1,MAT.gold[2]);
+  R(hx-27,RL-3,2,2,MAT.gold[3]);R(hx+25,RL-3,2,2,MAT.gold[3]); // luzes de perímetro do heliporto
 }
 /* ============ MINIMAPA (Tarefa 2.3 — SPEC §5) ============ */
 /* Transformação ÚNICA de coordenadas: todo o minimapa (faixas, diagonais das escadas,
@@ -2827,6 +2878,13 @@ function draw(){
      cenário distante (bgCan) → estrutura (escadas/fuste traseiro) → itens/obstáculos → personagens
      (intercalados com as folhas frontais do elevador) → efeitos (partículas/floaters) → HUD/minimapa. */
   ctx.drawImage(bgCan,camR,0,W,H,camR,0,W,H);
+  /* Tarefa 4 (art-overhaul): PARALLAX 1 camada (fator 0.5). Blit de canvas cached (parCan) recortado à
+     faixa de céu (HUD..RL-16) — a skyline distante desliza metade da câmera, dando profundidade atrás da
+     mureta/ventilação. Sem alocação por frame (parCan reconstruído 1x por fase). */
+  {const px=Math.round(camX*0.5);
+   ctx.save();ctx.beginPath();ctx.rect(camR,HUD,W,(line(ROOF)-16)-HUD);ctx.clip();
+   ctx.drawImage(parCan,px,0,W,H,camR,0,W,H);
+   ctx.restore();}
   /* Tarefa 6.4 (SPEC §11.3/§11.6): escadas rolantes ANIMADAS (dinâmicas, movidas por artT) e a camada
      TRASEIRA do elevador (fuste arquitetônico + interior da cabine no piso atracadado) — atrás de tudo. */
   drawStairsArt();
