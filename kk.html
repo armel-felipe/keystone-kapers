@@ -189,9 +189,9 @@ let prevUp=false,prevDown=false;
 /* ============ REGRAS CENTRAIS (Tarefa 1.1) ============ */
 /* Perfil de fase por nível: velocidades/contagens de obstáculos. CONSUMIDO por spawnObstacles (Task 5.2).
    Tabela §10 (autoritativa) — reconciliação documentada (Task 5.2):
-   - Velocidades são RAMPS lineares com clamp às faixas da tabela (carrinho 75→135, avião 65→130,
-     ladrão 102→170). Os PONTOS-ÂNCORA da tabela batem exatamente (L3 carrinho=75, L4 avião=65,
-     L17+ carrinho≤135/avião≤130/ladrão≤170); os valores intermediários (L4–L16) são aproximações
+   - Velocidades são RAMPS lineares com clamp às faixas da tabela (carrinho 75→135, avião 185→240,
+     ladrão 102→170). Os PONTOS-ÂNCORA da tabela batem exatamente (L3 carrinho=75, L4 avião=185,
+     L17+ carrinho≤135/avião≤240/ladrão≤170); os valores intermediários (L4–L16) são aproximações
      lineares dentro das faixas propostas pela tabela ("valores a calibrar"). `level` NUNCA entra em
      velocidade sem clamp (regra §10). §9.2 diz "independente do nível" para o carrinho: a curva §10
      tem precedence para a progressão de dificuldade — o ramp 75→135 mantém-se dentro do teto 135.
@@ -202,7 +202,10 @@ let prevUp=false,prevDown=false;
 function phaseProfile(level){
   const L=Math.max(1,level);
   const cart = L<3?0:clamp(75+(L-3)*6,75,135);
-  const plane= L<4?0:clamp(65+(L-4)*6,65,130);
+  /* §10 (decisão do dono, Task 4): o biplano é AMEAÇA REAL — MAIS rápido que o policial (OFF_SPEED=180):
+     rampa 185→240 com clamp (teto 240 a partir da fase 14). Persegue o x do policial no MESMO piso
+     (updatePlane); a fuga é trocar de piso — correr não o adianta. */
+  const plane= L<4?0:clamp(185+(L-4)*6,185,240);
   const thief= clamp(CONFIG.THIEF_SPEED0+(L-1)*8,CONFIG.THIEF_SPEED0,CONFIG.THIEF_SPEED_MAX);
   /* §10: L5=25% bolas altas, L6=50% (tabela). Rampa suave L7+ até o teto 0.60. */
   const ballHigh = L<5?0: L===5?0.25: clamp(0.50+(L-6)*0.05,0.50,0.60);
@@ -376,7 +379,8 @@ function showMsg(t,d=2){document.getElementById('msg').textContent=t;msgTimer=d;
    largura fixa divergente do sprite. Lógica independente de framerate: movimento linear em dt + colisão
    horizontal varrida (prevX→x) para obstáculos rápidos não atravessarem o policial.
    VELOCIDADES LIMITADAS EM FAIXAS (§9.2/§9.4) — corrige o bug `60+level*8` (crescimento infinito,
-   ~300 na fase 30): carrinho ∈[75,135], avião ∈[65,130], bola fixa 70. A curva de dificuldade completa
+   ~300 na fase 30): carrinho ∈[75,135], avião ∈[185,240] (decisão do dono, Task 4: MAIS rápido que
+   OFF_SPEED=180), bola fixa 70. A curva de dificuldade completa
    (contagens de onda / validador de superabilidade / T20) é da Task 5.2; aqui só as faixas. */
 const OB={
   CART_W:40, CART_H:28,        // §9.2: largura lógica 36–42, altura 25–30 (sujeitas ao teste de salto T18)
@@ -392,7 +396,7 @@ const OB={
 /* Velocidade por tipo, LIMITADA à faixa. Fase≥3 (carrinho) / ≥4 (avião) escala dentro da faixa via
    phaseProfile (decisão documentada no relatório); pisos iniciais usam o piso da faixa. NUNCA cresce sem limite. */
 function cartSpeed(){ return clamp(phaseProfile(level).cartSpeed||CONFIG.CART_SPEED0, CONFIG.CART_SPEED0, CONFIG.CART_SPEED_MAX); }
-function planeSpeed(){ return clamp(phaseProfile(level).planeSpeed||65, 65, 130); }
+function planeSpeed(){ return clamp(phaseProfile(level).planeSpeed||185, 185, 240); }
 /* Fábrica do contrato comum (§9.1). `pose` guarda a geometria derivada da simulação (bola: hc; avião: base). */
 function makeObstacle(type,floor,x,opts={}){
   const o={id:++obstacleSeq,type,floor,x,dir:opts.dir||1,speed:0,state:'idle',t:opts.t||0,spin:0,
@@ -404,7 +408,7 @@ function makeObstacle(type,floor,x,opts={}){
     o.high=!!opts.high; o.period=OB.BALL_PERIOD; o.hcMin=OB.BALL_R; o.hcMax=opts.high?OB.HIGH_HC:OB.LOW_HC;
     o.pose={hc:o.hcMin,period:o.period};
   }
-  else if(type==='plane'){ o.hit={w:52,h:OB.PLANE_TH}; o.speed=planeSpeed(); o.state='flight'; o.pose={base:OB.PLANE_BASE}; }
+  else if(type==='plane'){ o.hit={w:40,h:OB.PLANE_TH}; o.speed=planeSpeed(); o.state='flight'; o.pose={base:OB.PLANE_BASE}; }
   return o;
 }
 function clearObstacles(){obstacles=[];bonuses=[];}
@@ -515,8 +519,14 @@ function updateBall(o,dt){
   if(o.x<BX0+14){o.x=BX0+14;o.dir=1;} if(o.x>BX1-14){o.x=BX1-14;o.dir=-1;}
   o.pose.hc=o.hcMin+(o.hcMax-o.hcMin)*Math.abs(Math.sin(Math.PI*o.t/o.period));
 }
-/* Biplano (§9.4): voo horizontal à altura fixa (pose.base=34). Agachado (22 u) passa; em pé (44 u) colide. */
+/* Biplano (§9.4): voo horizontal à altura fixa (pose.base=34). Agachado (22 u) passa; em pé (44 u) colide.
+   Decisão do dono (Task 4): MAIS rápido que o policial (>180 u/s) e persegue o x dele no MESMO piso
+   (mesmo padrão de direção do carrinho: Math.sign(player.x-o.x)||o.dir||1); em OUTRO piso mantém a
+   patrulha/rebote nas extremidades — NÃO cruza pisos. A fuga do biplano é trocar de piso (correr não
+   adianta: ele é mais rápido que OFF_SPEED=180). */
 function updatePlane(o,dt){
+  const sameFloor=player.floor===o.floor;
+  if(sameFloor) o.dir=Math.sign(player.x-o.x)||o.dir||1; // persegue o x do policial (padrão do carrinho)
   o.x+=o.dir*o.speed*dt;
   if(o.x<BX0+24){o.x=BX0+24;o.dir=1;} if(o.x>BX1-24){o.x=BX1-24;o.dir=-1;}
 }
@@ -2143,8 +2153,8 @@ function ensureBackground(){if(bgLevel!==level){rebuildBackground();bgLevel=leve
    Tudo desenhado por FUNÇÕES proceduais (spec §11.4 admite "funções ou matrizes de pixel"), consumindo as
    RAMPA DE MAT (sem hex avulso) e o helper R()/ctx. Animações usam `artT` (relógio de arte, congela em
    pausa) ou estado determinístico da sim (o.x/o.spin/o.t/elev.t/heliT). Geometria de colisão RESPEITADA:
-   cada obstáculo é desenhado dentro/na MESMA caixa {hit} usada em checkCollisions (ver comentário do
-   biplano: hit w=52 — arte desenhada para casar com 52). Camadas (§11.6): estrutura+portas atrás dos
+   cada obstáculo é desenhado dentro/na MESMA caixa {hit} usada em checkCollisions (ver biplano: hit
+   w=40 — MAIS estreito que a arte ~52, margem favorável ao jogador, §9.1/Task 4). Camadas (§11.6): estrutura+portas atrás dos
    personagens (drawElevBack) e folhas frontais na frente (drawElevFront) — personagem A BORDO fica atrás
    da porta; quem passa pelo corredor fica na frente. */
 /* ---- utilitários de forma ---- */
@@ -2209,8 +2219,8 @@ function drawRadioArt(x,L,o){
   R(x0+w-4,topY-6,1,6,MAT.metal[3]);R(x0+w-5,topY-7,3,2,MAT.metal[4]);                       // antena
 }
 /* ---- BIPLANO (§11.4): fuselagem, duas asas, cauda, hélice animada, contraste forte com fundo ----
-   hit {w:52,h:14}: a arte é desenhada para CASAR com a caixa de colisão 52×14 (base=L-pose.base, topo=base-14).
-   Divergência 52(hit) vs 48(sprite antigo) RESOLVIDA: desenho procedural ocupa os 52px reais do hit. */
+   hit {w:40,h:14} (Task 4): a caixa de colisão é MAIS ESTREITA que a arte (~52px: fuselagem 48 + nariz) —
+   margem favorável ao jogador (§9.1: hit ≤ sprite). Geometria vertical inalterada (base=L-pose.base, topo=base-14). */
 function drawPlaneArt(x,L,o){
   const dir=o.dir||1,base=L-(o.pose?o.pose.base:34),cy=base-7; // cy = centro da caixa 14px (hit h=14)
   R(x-24,cy-4,48,8,MAT.accent[2]);R(x-24,cy-4,48,2,MAT.accent[3]);R(x-24,cy+2,48,2,MAT.accent[0]); // fuselagem (contraste)

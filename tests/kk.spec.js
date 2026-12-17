@@ -123,7 +123,7 @@ test('T03: colisão com 8s → tempo 0, uma vida perdida, tentativa reinicia com
   expect(r.level).toBe(1);                 // fase preservada
 });
 
-test('T04: biplano em pé perde vida (PLANE_FATAL), agachado passa, modo não letal desconta 9s', async ({ page }) => {
+test('T04: biplano em pé perde vida (PLANE_FATAL), agachado passa, modo não letal desconta 9s; persegue o policial no mesmo piso (>180 u/s)', async ({ page }) => {
   await openGame(page);
   // A) em pé → PLANE_FATAL=true → perde vida
   const a = await page.evaluate(() => {
@@ -161,6 +161,31 @@ test('T04: biplano em pé perde vida (PLANE_FATAL), agachado passa, modo não le
     return { lives:s.lives, t:s.timeLeft };
   });
   expect(c.lives).toBe(4); expect(Math.round(c.t)).toBe(51); // 60 − 9
+  // D) Decisão do dono (Task 4): o biplano é MAIS rápido que o policial (>180 = OFF_SPEED) e persegue
+  //    o x dele no MESMO piso; em OUTRO piso patrulha (não cruza pisos). Agachado continua passando.
+  const d = await page.evaluate(() => {
+    const T = window.KK.test;
+    T.reset(); T.seed(5); T.setLives(4); T.setTime(60); T.freeze(true);
+    T.setKey('ArrowDown', true); // agachado: o teste mede perseguição, não colisão (agachado passa sob o avião)
+    T.clearObstaclesProbe(); T.placePlayer(300, 0); T.spawnObstacleProbe('plane', 0, 1500);
+    const p0 = T.state().obstacles.find(o => o.type === 'plane');
+    const speed0 = p0.speed;
+    for (let i = 0; i < 30; i++) T.step(0.016); // ~0,48 s: o avião fecha ~89–115 u em direção ao policial
+    const p1 = T.state().obstacles.find(o => o.type === 'plane');
+    const livesAfter = T.state().lives;
+    // Outro piso (1 vs 0 do policial): dir=+1 (afastando do policial) → patrulha, NÃO persegue
+    T.clearObstaclesProbe(); T.spawnObstacleProbe('plane', 1, 1500, { dir: 1 });
+    for (let i = 0; i < 30; i++) T.step(0.016);
+    const p2 = T.state().obstacles.find(o => o.type === 'plane');
+    T.setKey('ArrowDown', false);
+    T.freeze(false);
+    return { speed0, x0: p0.x, x1: p1.x, px: T.state().player.x, livesAfter, x2: p2.x };
+  });
+  expect(d.speed0).toBeGreaterThan(180);  // biplano voa MAIS rápido que o policial (OFF_SPEED=180)
+  expect(d.x1).toBeLessThan(d.x0);        // persegue o x do policial no mesmo piso (1500 → direção 300)
+  expect(d.x1).toBeGreaterThan(d.px);     // em ~0,48 s ainda não o alcançou (perseguição, não teleporte)
+  expect(d.livesAfter).toBe(4);            // agachado passa sob o biplano perseguidor (base 34 > 22)
+  expect(d.x2).toBeGreaterThan(1500);      // em OUTRO piso: patrulha (dir=+1, afastando) — não cruza pisos
 });
 
 test('T04b: policial inicia no canto oposto à escada rolante do piso 0 — ímpar à direita, par à esquerda; ladrão segue em ELEV_X (andar 1)', async ({page})=>{
@@ -1367,9 +1392,10 @@ test('T20: Fase 30 — velocidades limitadas, ondas superáveis, tempo inicial f
   });
   // (1) Tempo inicial FIXO por tentativa (Task 1.1 — CONFIG.TIME_MAX=60), mesmo na fase 30.
   expect(Math.round(r.timeLeft)).toBe(60);
-  // (2) Velocidades LIMITADAS aos tetos da curva §10 (fase 30 = teto: carrinho ≤135, avião ≤130, ladrão ≤170).
+  // (2) Velocidades LIMITADAS aos tetos da curva §10 (fase 30 = teto: carrinho ≤135, avião ≤240, ladrão ≤170).
   expect(r.maxCart).toBeLessThanOrEqual(135);
-  expect(r.maxPlane).toBeLessThanOrEqual(130);
+  expect(r.maxPlane).toBeLessThanOrEqual(240);
+  expect(r.maxPlane).toBeGreaterThan(180); // biplano MAIS rápido que o policial (OFF_SPEED=180) — decisão do dono (Task 4)
   expect(r.profThief).toBeLessThanOrEqual(170);
   // (3) Ondas superáveis: o validador de trajetória (§9.5) aprova a densidade da fase 30.
   expect(r.superable).toBe(true);
@@ -1394,6 +1420,7 @@ test('T20b: introdução gradual segue a tabela §10 (bolas→rádios→carrinho
         carts:s.obstacles.filter(o=>o.type==='cart').length,
         radios:s.obstacles.filter(o=>o.type==='radio').length,
         planes:s.obstacles.filter(o=>o.type==='plane').length,
+        planeSpeed:Math.max(0,...s.obstacles.filter(o=>o.type==='plane').map(o=>o.speed)),
         balls:s.obstacles.filter(o=>o.type==='ball').length,
         highBalls:s.obstacles.filter(o=>o.type==='ball'&&o.high===true).length,
       };
@@ -1408,6 +1435,7 @@ test('T20b: introdução gradual segue a tabela §10 (bolas→rádios→carrinho
   expect(r[2].radios).toBeGreaterThan(0);// fase 2: introduz rádios
   expect(r[3].carts).toBeGreaterThan(0); // fase 3: introduz carrinhos
   expect(r[4].planes).toBeGreaterThan(0);// fase 4: introduz biplanos
+  expect(r[4].planeSpeed).toBeGreaterThan(180); // fase 4: biplano MAIS rápido que o policial (§10: 185 > OFF_SPEED=180)
   expect(r[5].highBalls).toBeGreaterThan(0); // fase 5: introduz bolas altas
   expect(errors).toEqual([]);
 });
