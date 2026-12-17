@@ -44,7 +44,7 @@ Prioridades: corrigir regras e navegação, garantir obstáculos superáveis, me
 
 | Parâmetro | Valor |
 |---|---:|
-| Tempo inicial e teto por tentativa | 50 s |
+| Tempo inicial e teto por tentativa | 60 s |
 | Alerta de tempo | ≤ 10 s |
 | Penalidade por colisão comum | −9 s |
 | Bônus temporal de saco e joia | +9 s cada, limitado ao teto |
@@ -68,7 +68,7 @@ O tempo diminui um segundo por segundo de simulação ativa. Pausa, tela inicial
 
 Ao colidir com obstáculo comum: descontar uma vez, emitir feedback `−9 s`, som e breve piscar do personagem; manter posição, fase, obstáculos, itens, ladrão e elevador. Não chamar `startLevel()` a menos que o tempo efetivamente chegue a zero. Não bloquear controles durante o feedback. Contato prolongado com o mesmo obstáculo só pode voltar a penalizar após separação física e novo contato; usar IDs de contato, além da invulnerabilidade global. Contatos simultâneos não acumulam penalidades no mesmo instante.
 
-Se o tempo chega a zero por contagem natural ou colisão, perder exatamente uma vida. Também perder uma vida por resgate concluído ou por biplano letal. A pontuação e fase permanecem, tempo volta a 50 s. Não permitir múltiplas perdas ou captura no mesmo tick de uma falha terminal.
+Se o tempo chega a zero por contagem natural ou colisão, perder exatamente uma vida. Também perder uma vida por resgate concluído ou por biplano letal. A pontuação e fase permanecem, tempo volta a 60 s. Não permitir múltiplas perdas ou captura no mesmo tick de uma falha terminal.
 
 ## 4. Itens, pontuação e economia
 
@@ -76,12 +76,12 @@ Se o tempo chega a zero por contagem natural ou colisão, perder exatamente uma 
 |---|---:|---:|
 | Saco de dinheiro | 50 | +9 s |
 | Joia | 50 | +9 s |
-| Captura nas fases 1–8 | 100 × segundos restantes | Próxima fase: 50 s |
-| Captura nas fases 9–16 | 200 × segundos restantes | Próxima fase: 50 s |
-| Captura na fase 17+ | 300 × segundos restantes | Próxima fase: 50 s |
+| Captura nas fases 1–8 | 100 × segundos restantes | Próxima fase: 60 s |
+| Captura nas fases 9–16 | 200 × segundos restantes | Próxima fase: 60 s |
+| Captura na fase 17+ | 300 × segundos restantes | Próxima fase: 60 s |
 | Desviar, correr, usar escada/elevador | 0 | Nenhum bônus |
 
-Exemplo: 2 itens coletados e captura na fase 9 com 23 s exibidos = 100 + 4.600 = 4.700 pontos. Se o policial coleta um item com 46 s, recebe 50 pontos e recupera efetivamente 4 s; comunicar `+4 s / +50`, não prometer 9 s quando há saturação. Item desaparece no primeiro contato válido; não pode ser recolhido duas vezes.
+Exemplo: 2 itens coletados e captura na fase 9 com 23 s exibidos = 100 + 4.600 = 4.700 pontos. Se o policial coleta um item com 57 s, recebe 50 pontos e recupera efetivamente 3 s; comunicar `+3 s / +50`, não prometer 9 s quando há saturação. Item desaparece no primeiro contato válido; não pode ser recolhido duas vezes.
 
 Centralizar alterações em `addScore(points)`. Para cada múltiplo de 10.000 cruzado, adicionar uma vida se houver espaço (máximo 4 totais, incluindo ativa). Limiares atingidos com reserva cheia não ficam pendentes. Ex.: 9.980→10.030 concede uma vida; 19.980→20.030 com quatro vidas não concede reserva futura.
 
@@ -274,10 +274,10 @@ Ordem de simulação recomendada: ler input, atualizar relógio e infraestrutura
 |---|---|---|
 | T01 | Colidir com carrinho com 30 s e 4 vidas | 21 s, 4 vidas, mesma posição/fase, sem reset |
 | T02 | Permanecer sobre rádio por 2 s | Só uma penalidade até separar e voltar a tocar |
-| T03 | Colidir com 8 s restantes | 0 s, uma vida perdida, tentativa reiniciada com 50 s |
+| T03 | Colidir com 8 s restantes | 0 s, uma vida perdida, tentativa reiniciada com 60 s |
 | T04 | Tocar biplano em pé / agachado | Em pé perde vida se modo letal; agachado passa; modo não letal desconta 9 s |
 | T05 | Coletar saco e joia a 20 s | +18 s e +100 pontos, descontada apenas passagem natural do tempo |
-| T06 | Coletar item com 47 s | 50 s, +50 pontos, sem ultrapassar teto |
+| T06 | Coletar item com 57 s | 60 s, +50 pontos, sem ultrapassar teto |
 | T07 | Capturas com 23 s nas fases 8, 9, 16, 17 | 2.300, 4.600, 4.600, 6.900 pontos respectivamente |
 | T08 | Cruzar limiar de 10.000 com reserva disponível | +1 vida, máximo 4; sem prêmio repetido |
 | T09 | Morrer na fase 6 | Reinicia fase 6 e layout correspondente; preserva score |

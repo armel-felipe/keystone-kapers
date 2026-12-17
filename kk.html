@@ -53,7 +53,7 @@
   <p class="sub">PERSEGUIÇÃO 16-BIT · SHOPPING COM 4 ANDARES + COBERTURA</p>
   <p><b>←/→</b> correr · <b>Espaço</b> saltar · <b>↓</b> agachar (ou descer escadas / sair do elevador) · <b>↑</b> subir escadas e embarcar no elevador com as portas abertas · <b>P</b> pausa · <b>R</b> reinicia · <b>Esc</b> encerra</p>
   <p><b>Controle físico:</b> D-pad/analógico move · <b>A</b> saltar · <b>Start</b> pausa — teclado e controle funcionam juntos · <b>C</b> calibra controle novo/estranho</p>
-  <p><b>50 s</b> por tentativa (alerta ≤ 10 s). Obstáculo comum: <b>−9 s</b> + 0,75 s de invulnerabilidade. <b>Biplano</b>: agache (↓) — em pé custa 1 vida. <b>Saco/joia</b>: +50 pts / +9 s (teto 50 s; máx. 4 por tentativa). <b>4 vidas</b>; vida extra a cada 10.000 pts.</p>
+  <p><b>60 s</b> por tentativa (alerta ≤ 10 s). Obstáculo comum: <b>−9 s</b> + 0,75 s de invulnerabilidade. <b>Biplano</b>: agache (↓) — em pé custa 1 vida. <b>Saco/joia</b>: +50 pts / +9 s (teto 60 s; máx. 4 por tentativa). <b>4 vidas</b>; vida extra a cada 10.000 pts.</p>
   <p><b>Capture o ladrão</b> (contato no mesmo piso): 100×s nas fases 1–8 · 200×s nas 9–16 · 300×s nas 17+, em segundos restantes. O ladrão planeja a fuga: escadas, descidas e até o elevador. Na <b>cobertura</b> chama o <b>helicóptero</b> — capture-o antes do embarque concluir ou perderá 1 vida.</p>
   <p class="blink">&gt;&gt; PRESSIONE ENTER (OU A / START) PARA COMEÇAR &lt;&lt;</p>
   <div class="ver" id="kkver"></div>
@@ -68,7 +68,7 @@ document.getElementById('kkver').textContent=KK_VERSION;
 /* ============ CONFIG ============ */
 /* Tunáveis centrais (Tarefa 1.1). Valores conforme SPEC §3.1/§4.1. */
 const CONFIG={
-  TIME_MAX:50, TIME_WARN:10, HIT_PENALTY:9, ITEM_TIME:9, ITEM_SCORE:50,
+  TIME_MAX:60, TIME_WARN:10, HIT_PENALTY:9, ITEM_TIME:9, ITEM_SCORE:50,
   LIVES_MAX:4, LIFE_EVERY:10000, INVULN:0.75, PLANE_FATAL:true,
   OFF_SPEED:180, JUMP_V:470, G:2000,
   THIEF_SPEED0:102, THIEF_SPEED_MAX:170,
@@ -937,7 +937,7 @@ function resolveAttempt(kind){
     const cx=thief.x,cy=thief.py; // posição da captura ANTES do reset (startLevel reposiciona o ladrão)
     const pts=captureScore(timeLeft,level); addScore(pts); fanfare();
     showMsg(`LADRÃO PEGO! +${pts}`,2);
-    level++; startLevel(); // captura pontua, avança fase e reinicia a tentativa com 50 s (limpa partículas/flashT/heli)
+    level++; startLevel(); // captura pontua, avança fase e reinicia a tentativa com 60 s (limpa partículas/flashT/heli)
     /* ORDEM (spec §12 / ruling 4.2): startLevel() limpa `particles` e `flashT` a cada tentativa, então o
        burst de captura PRECISA nascer DEPOIS dele (senão é apagado). Usa a posição capturada antes do reset. */
     spawnParticles(cx,cy-18,16,'#f0c020'); flashT=0.1;

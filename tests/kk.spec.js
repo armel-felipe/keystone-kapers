@@ -30,16 +30,16 @@ test('T07: captura por faixa de fase', async ({ page }) => {
   expect(r[8]).toBe(2300); expect(r[9]).toBe(4600); expect(r[16]).toBe(4600); expect(r[17]).toBe(6900);
 });
 
-test('T06: item com 47s satura no teto de 50s e comunica o ganho real', async ({ page }) => {
+test('T06: item com 57s satura no teto de 60s e comunica o ganho real', async ({ page }) => {
   await openGame(page);
-  const r = await page.evaluate(() => { window.KK.test.reset(); window.KK.test.setTime(47);
+  const r = await page.evaluate(() => { window.KK.test.reset(); window.KK.test.setTime(57);
     const before=window.KK.test.state().timeLeft; window.KK.test.grantItemProbe('bag');
     return {before, after:window.KK.test.state().timeLeft}; });
-  expect(r.after).toBe(50);
+  expect(r.after).toBe(60);
   // caminho real de coleta com saturação: mensagem comunica +3 s efetivos, não 9 s prometidos (SPEC §4)
   const m = await page.evaluate(() => {
     const T=window.KK.test;
-    T.reset(); T.seed(23); T.freeze(true); T.setTime(47); T.setLives(4);
+    T.reset(); T.seed(23); T.freeze(true); T.setTime(57); T.setLives(4);
     T.clearObstaclesProbe(); T.placePlayer(300,0);
     T.spawnItemProbe('bag',0,300);
     T.step(0.016);
@@ -48,7 +48,7 @@ test('T06: item com 47s satura no teto de 50s e comunica o ganho real', async ({
     T.freeze(false);
     return {msg, t};
   });
-  expect(Math.round(m.t)).toBe(50);      // teto respeitado
+  expect(Math.round(m.t)).toBe(60);      // teto respeitado
   expect(m.msg).toContain('+3 s');       // ganho REAL comunicado, não 9 s
   expect(m.msg).toContain('+50');
 });
@@ -84,7 +84,7 @@ test('T02: contato prolongado com rádio só penaliza uma vez até separar', asy
   await openGame(page);
   const r = await page.evaluate(() => {
     const T = window.KK.test;
-    T.reset(); T.seed(7); T.setTime(50); T.setLives(4);
+    T.reset(); T.seed(7); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.placePlayer(320,0); T.spawnObstacleProbe('radio',0,320);
     T.step(0.016);                       // primeiro contato → −9 s
     const t1 = T.state().timeLeft;
@@ -97,14 +97,14 @@ test('T02: contato prolongado com rádio só penaliza uma vez até separar', asy
     const t3 = T.state().timeLeft;
     return { t1, t2, tSep, t3, lives:T.state().lives, level:T.state().level };
   });
-  expect(Math.round(r.t1)).toBe(41);   // 50 − 9 (uma única penalidade no contato inicial)
-  expect(Math.round(r.t2)).toBe(39);   // 2 s de contato contínuo: só o decréscimo natural, sem nova penalidade
-  expect(Math.round(r.tSep)).toBe(39); // separação: tempo só decrementa naturalmente
-  expect(Math.round(r.t3)).toBe(30);   // separar e tocar de novo volta a penalizar
+  expect(Math.round(r.t1)).toBe(51);   // 60 − 9 (uma única penalidade no contato inicial)
+  expect(Math.round(r.t2)).toBe(49);   // 2 s de contato contínuo: só o decréscimo natural, sem nova penalidade
+  expect(Math.round(r.tSep)).toBe(49); // separação: tempo só decrementa naturalmente
+  expect(Math.round(r.t3)).toBe(40);   // separar e tocar de novo volta a penalizar
   expect(r.lives).toBe(4); expect(r.level).toBe(1);
 });
 
-test('T03: colisão com 8s → tempo 0, uma vida perdida, tentativa reinicia com 50s', async ({ page }) => {
+test('T03: colisão com 8s → tempo 0, uma vida perdida, tentativa reinicia com 60s', async ({ page }) => {
   await openGame(page);
   const r = await page.evaluate(() => {
     const T = window.KK.test;
@@ -117,7 +117,7 @@ test('T03: colisão com 8s → tempo 0, uma vida perdida, tentativa reinicia com
     return { t1:s1.timeLeft, lives1:s1.lives, px1:s1.player.x, t2:s2.timeLeft, lives2:s2.lives, level:s2.level };
   });
   expect(r.lives1).toBe(3);               // exatamente uma vida perdida
-  expect(Math.round(r.t1)).toBe(50);      // tentativa reinicia com 50 s
+  expect(Math.round(r.t1)).toBe(60);      // tentativa reinicia com 60 s
   expect(r.px1).toBe(960);                // policial reposicionado no elevador (startLevel)
   expect(r.lives2).toBe(3);               // sem perdas em cascata no tick seguinte
   expect(r.level).toBe(1);                 // fase preservada
@@ -128,17 +128,17 @@ test('T04: biplano em pé perde vida (PLANE_FATAL), agachado passa, modo não le
   // A) em pé → PLANE_FATAL=true → perde vida
   const a = await page.evaluate(() => {
     const T = window.KK.test;
-    T.reset(); T.seed(13); T.setLives(4); T.setTime(50);
+    T.reset(); T.seed(13); T.setLives(4); T.setTime(60);
     T.clearObstaclesProbe(); T.placePlayer(300,0); T.spawnObstacleProbe('plane',0,300);
     T.step(0.016);
     const s = T.state();
     return { lives:s.lives, t:s.timeLeft, level:s.level, px:s.player.x };
   });
-  expect(a.lives).toBe(3); expect(Math.round(a.t)).toBe(50); expect(a.level).toBe(1); expect(a.px).toBe(960);
+  expect(a.lives).toBe(3); expect(Math.round(a.t)).toBe(60); expect(a.level).toBe(1); expect(a.px).toBe(960);
   // B) agachado → atravessa o biplano, nenhuma perda
   const b = await page.evaluate(() => {
     const T = window.KK.test;
-    T.reset(); T.setLives(4); T.setTime(50);
+    T.reset(); T.setLives(4); T.setTime(60);
     T.setKey('ArrowDown',true);
     T.clearObstaclesProbe(); T.placePlayer(320,0); T.spawnObstacleProbe('plane',0,320);
     T.step(0.016);
@@ -148,11 +148,11 @@ test('T04: biplano em pé perde vida (PLANE_FATAL), agachado passa, modo não le
     T.setKey('ArrowDown',false);
     return { crouched, lives:s.lives, t:s.timeLeft };
   });
-  expect(b.crouched).toBe(true); expect(b.lives).toBe(4); expect(Math.round(b.t)).toBe(49);
+  expect(b.crouched).toBe(true); expect(b.lives).toBe(4); expect(Math.round(b.t)).toBe(59);
   // C) PLANE_FATAL=false → biplano vira obstáculo comum (−9 s, sem perda de vida)
   const c = await page.evaluate(() => {
     const T = window.KK.test;
-    T.reset(); T.setLives(4); T.setTime(50);
+    T.reset(); T.setLives(4); T.setTime(60);
     T.setConfigProbe('PLANE_FATAL',false);
     T.clearObstaclesProbe(); T.placePlayer(300,0); T.spawnObstacleProbe('plane',0,300);
     T.step(0.016);
@@ -160,7 +160,7 @@ test('T04: biplano em pé perde vida (PLANE_FATAL), agachado passa, modo não le
     T.setConfigProbe('PLANE_FATAL',true);
     return { lives:s.lives, t:s.timeLeft };
   });
-  expect(c.lives).toBe(4); expect(Math.round(c.t)).toBe(41); // 50 − 9
+  expect(c.lives).toBe(4); expect(Math.round(c.t)).toBe(51); // 60 − 9
 });
 
 /* ============ Tarefa 1.3: resolveAttempt — evento terminal único + transições ============ */
@@ -170,7 +170,7 @@ test('T09: morrer na fase 6 reinicia fase 6, preserva score', async ({page})=>{
   const r=await page.evaluate(()=>{ window.KK.test.reset(); window.KK.test.setLevel(6); window.KK.test.setScore(1234);
     window.KK.test.setTime(0.001); window.KK.test.step(0.02);
     return window.KK.test.state();});
-  expect(r.level).toBe(6); expect(r.score).toBe(1234); expect(Math.round(r.timeLeft)).toBe(50);
+  expect(r.level).toBe(6); expect(r.score).toBe(1234); expect(Math.round(r.timeLeft)).toBe(60);
 });
 
 /* ============ Tarefa 1.4: Itens — orçamento por tentativa, geração segura, coleta única (SPEC §4/§4.1) ============ */
@@ -215,7 +215,7 @@ test('itens: máx 4 gerados por tentativa, máx 2 simultâneos, não repõe por 
     const s2=T.state();
     for(let i=0;i<20;i++) T.step(0.1); // geração rápida contínua: nada novo além do orçamento
     const s3=T.state();
-    T.setConfigProbe('ITEM_INTERVAL',[5,8]); T.setConfigProbe('TIME_MAX',50);
+    T.setConfigProbe('ITEM_INTERVAL',[5,8]); T.setConfigProbe('TIME_MAX',60);
     T.freeze(false);
     return {spawned:s1.itemSpawnedThisAttempt, maxSimul,
             scoreAfterCollect:s2.score, spawnedAfterCollect:s2.itemSpawnedThisAttempt,
@@ -246,7 +246,7 @@ test('T22: captura e perda de vida no mesmo frame → um único desfecho', async
   expect(r.score).toBe(0);   // endGame zera a pontuação; nenhum desfecho extra no mesmo tick
 });
 
-test('T22b: captura pontua via captureScore, avança fase e reinicia com 50s', async ({page})=>{
+test('T22b: captura pontua via captureScore, avança fase e reinicia com 60s', async ({page})=>{
   await openGame(page);
   const r=await page.evaluate(()=>{
     const T=window.KK.test;
@@ -260,7 +260,7 @@ test('T22b: captura pontua via captureScore, avança fase e reinicia com 50s', a
   expect(r.score).toBe(3000);          // captureScore(30,1)=100×30 (mesma fonte do T07)
   expect(r.level).toBe(2);             // captura avança fase
   expect(r.lives).toBe(4);             // captura não custa vida
-  expect(Math.round(r.t)).toBe(50);    // tentativa reinicia com 50 s
+  expect(Math.round(r.t)).toBe(60);    // tentativa reinicia com 60 s
 });
 
 /* ============ Tarefa 2.1: fonte única de geometria `stairs` (SPEC §2/§5) ============ */
@@ -290,7 +290,7 @@ test('T10: fases ímpar/par espelham escadas; subir/descer cada conexão', async
   // comportamento: policial no andar 3, na entrada da conexão 2→3, desce para o andar 2
   const trav=await page.evaluate(()=>{
     const T=window.KK.test;
-    T.reset(); T.seed(17); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.reset(); T.seed(17); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.setLevel(1);
     const st=T.state().stairs;
     const c=st.find(s=>s.to===3);               // conexão 2→3 (descida do andar 3)
@@ -314,7 +314,7 @@ test('T2.2a: telhado é compromisso — ↓ não desce do telhado (ROOF_RETURNAB
   await openGame(page);
   const r=await page.evaluate(()=>{
     const T=window.KK.test;
-    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.setLevel(1);
     const c=T.state().stairs.find(s=>s.to===4);   // conexão 3→4 (telhado)
     T.placePlayer(c.lowerX,4);                      // policial no telhado, sobre a coluna da conexão
@@ -337,7 +337,7 @@ test('T2.2b: ROOF_RETURNABLE=true torna o telhado reversível (alternativa via c
   await openGame(page);
   const r=await page.evaluate(()=>{
     const T=window.KK.test;
-    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.setLevel(1);
     const c=T.state().stairs.find(s=>s.to===4);
     T.setConfigProbe('ROOF_RETURNABLE',true);        // alternativa reversível: troca de config
@@ -360,7 +360,7 @@ test('T2.2c: nenhuma ação no telhado cria teleporte lateral ou índice inváli
   await openGame(page);
   const r=await page.evaluate(()=>{
     const T=window.KK.test;
-    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.setLevel(1);
     const c=T.state().stairs.find(s=>s.to===4);
     T.placePlayer(c.lowerX,4);
@@ -395,7 +395,7 @@ test('T2.2d: descer do 3º ao 2º andar conduz à extremidade real da conexão',
     const T=window.KK.test;
     const out={};
     for(const lv of [1,2]){
-      T.reset(); T.seed(17); T.freeze(true); T.setTime(50); T.setLives(4);
+      T.reset(); T.seed(17); T.freeze(true); T.setTime(60); T.setLives(4);
       T.clearObstaclesProbe(); T.setLevel(lv);
       const st=T.state().stairs;
       const c=st.find(s=>s.to===3);            // downConn(3): conexão 2→3 (descida do 3º andar)
@@ -427,7 +427,7 @@ test('T2.2e: subir/descer cada conexão interna não cria teleporte lateral nem 
     const T=window.KK.test;
     const out=[];
     for(const lv of [1,2]){
-      T.reset(); T.seed(17); T.freeze(true); T.setTime(50); T.setLives(4);
+      T.reset(); T.seed(17); T.freeze(true); T.setTime(60); T.setLives(4);
       T.clearObstaclesProbe(); T.setLevel(lv);
       const st=T.state().stairs;
       for(const s of st){
@@ -473,7 +473,7 @@ test('T2.2f: ladrão ainda alcança o telhado — a regra do telhado não afeta 
   await openGame(page);
   const r=await page.evaluate(()=>{
     const T=window.KK.test;
-    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.setLevel(1);
     const c4=T.state().stairs.find(s=>s.to===4);   // conexão 3→4 (coluna 1840 no nível 1)
     T.placeThief(c4.lowerX,3);                      // ladrão no 3º andar, sobre a coluna da última escada
@@ -579,7 +579,7 @@ test('T2.3c: marcador do policial fica no piso/x certos e interpola verticalment
   await openGame(page);
   const r=await page.evaluate(()=>{
     const T=window.KK.test;
-    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.setLevel(1);
     const m0=T.minimapProbe();
     // policial no piso 0, x=960 (coluna do elevador): marcador deve estar em (mmX(960), faixa do piso 0)
@@ -619,7 +619,7 @@ test('T2.3d: ladrão só aparece com thiefVisible; helicóptero só com heliActi
   await openGame(page);
   const r=await page.evaluate(()=>{
     const T=window.KK.test;
-    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.setLevel(1);
     const m=T.minimapProbe();
     // gate do ladrão: visível por padrão; some com thiefVisible=false; volta com true
@@ -742,7 +742,7 @@ test('T11: ↑ com cabine ausente não embarca; ↓ em trânsito não desembarca
   const a=await page.evaluate(()=>{
     const T=window.KK.test;
     const run=(press)=>{
-      T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+      T.reset(); T.seed(7); T.freeze(true); T.setTime(60); T.setLives(4);
       T.clearObstaclesProbe(); T.placePlayer(960,3); T.placeThief(1700,0);
       const traj=[];
       for(let i=0;i<120;i++){ // 6 s: a cabine sobe 0→1→2→3 e para no andar do policial
@@ -765,7 +765,7 @@ test('T11: ↑ com cabine ausente não embarca; ↓ em trânsito não desembarca
   // B) ↓ EM TRÂNSITO não desembarca; ↓ com a cabine parada no andar desembarca (mecânica viva)
   const b=await page.evaluate(()=>{
     const T=window.KK.test;
-    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.placePlayer(960,0); T.placeThief(1700,0);
     T.setKey('ArrowUp',false); T.setKey('ArrowDown',false); T.step(0.05); // sincroniza prevUp/prevDown
     T.setKey('ArrowUp',true); T.step(0.05); // press ↑: cabine no piso 0, portas abertas → embarca
@@ -863,7 +863,7 @@ test('T3.2a: embarque só com porta totalmente aberta — CLOSING/MOVING/sem ch�
   await openGame(page);
   const r=await page.evaluate(()=>{
     const T=window.KK.test;
-    const fresh=()=>{ T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    const fresh=()=>{ T.reset(); T.seed(7); T.freeze(true); T.setTime(60); T.setLives(4);
       T.clearObstaclesProbe(); T.placeThief(1700,0); // ladrão longe: sem captura interferindo
       T.setKey('ArrowUp',false); T.setKey('ArrowDown',false); T.step(0.05); }; // sincroniza prevUp/prevDown
     const out={};
@@ -917,7 +917,7 @@ test('T3.2b: ↓ sai somente durante OPEN; sem reembarque involuntário (exige n
   await openGame(page);
   const r=await page.evaluate(()=>{
     const T=window.KK.test;
-    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.placeThief(1700,0);
     T.setKey('ArrowUp',false); T.setKey('ArrowDown',false); T.step(0.05);
     const out={};
@@ -1045,10 +1045,10 @@ test('T15: ladrão chega ao telhado longe do helicóptero → NÃO perde vida', 
   await openGame(page);
   const r=await page.evaluate(()=>{
     const T=window.KK.test;
-    // ORDEM: setLevel ANTES de setTime (setLevel→startLevel reseta timeLeft p/ 50) e clearObstacles
+    // ORDEM: setLevel ANTES de setTime (setLevel→startLevel reseta timeLeft p/ 60) e clearObstacles
     // DEPOIS de setLevel (startLevel→spawnObstacles repopula). Sem obstáculos o teste foca no heli.
     T.reset(); T.seed(7); T.freeze(true); T.setLives(4);
-    T.setLevel(1); T.clearObstaclesProbe(); T.setTime(50);
+    T.setLevel(1); T.clearObstaclesProbe(); T.setTime(60);
     const hx=T.state().heli.x; // heliX: extremidade oposta à última escada (3→4)
     // Ladrão no telhado, LONGE do helicóptero (extremidade oposta). Policial longe (piso 0) — sem captura.
     T.placeThief(hx<960?1840:80, 4);
@@ -1117,7 +1117,7 @@ test('T17: embarque concluído → exatamente uma perda de vida, sem captura pos
     // ORDEM: setLevel ANTES de setTime (setLevel→startLevel reseta timeLeft); clearObstacles DEPOIS
     // (sem obstáculos, nenhum applyHit(-9s) During DEPARTING não fere a asserção de freeze).
     T.reset(); T.seed(7); T.freeze(true); T.setLives(4);
-    T.setLevel(1); T.clearObstaclesProbe(); T.setTime(50);
+    T.setLevel(1); T.clearObstaclesProbe(); T.setTime(60);
     const hx=T.state().heli.x;
     T.placeThief(hx, 4);   // ladrão no ponto de resgate (telhado)
     T.placePlayer(960, 0); // policial longe (piso 0) — sem captura interferindo
@@ -1156,7 +1156,7 @@ test('T18: carrinho aproxima-se em ambos os sentidos → salto possível; sem re
     // (Com JUMP_V=470/G=2000 e carrinho a 75 u/s, o salto só limpa um carrinho frontal se o
     //  policial fechar relativo correndo — §9.5: frente 82u úteis vs 34u no mesmo sentido.)
     function scenario(side){ // side=-1: carrinho nasce à esquerda; +1: à direita
-      T.reset(); T.seed(202); T.freeze(true); T.setTime(50); T.setLives(4);
+      T.reset(); T.seed(202); T.freeze(true); T.setTime(60); T.setLives(4);
       T.clearObstaclesProbe();
       const px0=960;                      // policial começa no centro (longe das extremidades)
       T.placePlayer(px0,0);
@@ -1209,7 +1209,7 @@ test('T19: bola alta versus baixa → alta permite agachar em janela útil; baix
     const PX=960;
     // A) Bola BAIXA: agachar NÃO passa (colide); saltar desvia.
     function lowBall(){
-      T.reset(); T.seed(303); T.freeze(true); T.setTime(50); T.setLives(4);
+      T.reset(); T.seed(303); T.freeze(true); T.setTime(60); T.setLives(4);
       T.clearObstaclesProbe(); T.placePlayer(PX,0);
       T.spawnObstacleProbe('ball',0,PX+240,{high:false,dir:-1});
       // A1) agachado: colide (a bola baixa não oferece janela de agachamento)
@@ -1218,7 +1218,7 @@ test('T19: bola alta versus baixa → alta permite agachar em janela útil; baix
       for(let i=0;i<240;i++){ const tB=T.state().timeLeft; T.step(0.016); if(tB-T.state().timeLeft>1){crouchHit=true;break;} }
       T.setKey('ArrowDown',false);
       // A2) pulando: desvia (sem nova penalidade após o reset de contato)
-      T.reset(); T.seed(303); T.freeze(true); T.setTime(50); T.setLives(4);
+      T.reset(); T.seed(303); T.freeze(true); T.setTime(60); T.setLives(4);
       T.clearObstaclesProbe(); T.placePlayer(PX,0);
       T.spawnObstacleProbe('ball',0,PX+240,{high:false,dir:-1});
       let jumpHit=false, sawHigh=false;
@@ -1237,7 +1237,7 @@ test('T19: bola alta versus baixa → alta permite agachar em janela útil; baix
     }
     // B) Bola ALTA: agachar passa na janela útil (arco sincronizado → ápice no encontro).
     function highBall(){
-      T.reset(); T.seed(404); T.freeze(true); T.setTime(50); T.setLives(4);
+      T.reset(); T.seed(404); T.freeze(true); T.setTime(60); T.setLives(4);
       T.clearObstaclesProbe(); T.placePlayer(PX,0);
       T.spawnObstacleProbe('ball',0,PX+240,{high:true,dir:-1});
       // Sincroniza a fase do arco: ápice (janela de agachamento) no instante do encontro.
@@ -1262,7 +1262,7 @@ test('T19: bola alta versus baixa → alta permite agachar em janela útil; baix
       }
       T.setKey('ArrowDown',false);
       // B2) em pé: colide (topo em pé 44 u > base da bola) — confirma que a janela é de agachamento
-      T.reset(); T.seed(404); T.freeze(true); T.setTime(50); T.setLives(4);
+      T.reset(); T.seed(404); T.freeze(true); T.setTime(60); T.setLives(4);
       T.clearObstaclesProbe(); T.placePlayer(PX,0);
       T.spawnObstacleProbe('ball',0,PX+240,{high:true,dir:-1,t:t0});
       let standHit=false;
@@ -1284,11 +1284,11 @@ test('T19: bola alta versus baixa → alta permite agachar em janela útil; baix
 });
 
 /* ============ Tarefa 5.2: curva de dificuldade + validador de superabilidade (SPEC §10/§9.5) ============ */
-/* T20 (SPEC §13): "Fase 30 — velocidades limitadas, ondas superáveis, tempo inicial fixo 50 s".
+/* T20 (SPEC §13): "Fase 30 — velocidades limitadas, ondas superáveis, tempo inicial fixo 60 s".
    Seam de teste: KK.test.profileProbe(level) expõe phaseProfile (curva §10) e KK.test.superableProbe()
    expõe o validador de superabilidade (janela de salto §9.5) sobre a onda real spawnada. */
 
-test('T20: Fase 30 — velocidades limitadas, ondas superáveis, tempo inicial fixo 50 s', async ({page})=>{
+test('T20: Fase 30 — velocidades limitadas, ondas superáveis, tempo inicial fixo 60 s', async ({page})=>{
   const errors=[];
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   page.on('pageerror',e=>errors.push(String(e)));
@@ -1313,8 +1313,8 @@ test('T20: Fase 30 — velocidades limitadas, ondas superáveis, tempo inicial f
       nRadios:s.obstacles.filter(o=>o.type==='radio').length,
     };
   });
-  // (1) Tempo inicial FIXO por tentativa (Task 1.1 — CONFIG.TIME_MAX=50), mesmo na fase 30.
-  expect(Math.round(r.timeLeft)).toBe(50);
+  // (1) Tempo inicial FIXO por tentativa (Task 1.1 — CONFIG.TIME_MAX=60), mesmo na fase 30.
+  expect(Math.round(r.timeLeft)).toBe(60);
   // (2) Velocidades LIMITADAS aos tetos da curva §10 (fase 30 = teto: carrinho ≤135, avião ≤130, ladrão ≤170).
   expect(r.maxCart).toBeLessThanOrEqual(135);
   expect(r.maxPlane).toBeLessThanOrEqual(130);
@@ -1477,7 +1477,7 @@ test('TGP2: D-pad/analógico movem o policial; teclado continua funcionando (mer
   await page.addInitScript(PAD_STUB);
   await openGame(page);
   const r = await page.evaluate(() => {
-    const T=window.KK.test; T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    const T=window.KK.test; T.reset(); T.seed(7); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.placePlayer(300,0); T.placeThief(1700,0);
     const x0=T.state().player.x;
     // D-pad esquerda (btn 14) → anda para a esquerda
@@ -1504,7 +1504,7 @@ test('TGP3: A/Cross (btn 0) salta — level-triggered como o espaço do teclado'
   await page.addInitScript(PAD_STUB);
   await openGame(page);
   const r = await page.evaluate(() => {
-    const T=window.KK.test; T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    const T=window.KK.test; T.reset(); T.seed(7); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.placePlayer(300,0); T.placeThief(1700,0);
     const g0=T.state().player.grounded;
     window.__pad.buttons[0].pressed=true; T.pollGamepad();
@@ -1522,7 +1522,7 @@ test('TGP4: Start/Options (btn 9) pausa e despausa — espelha a tecla P', async
   await page.addInitScript(PAD_STUB);
   await openGame(page);
   const r = await page.evaluate(() => {
-    const T=window.KK.test; T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    const T=window.KK.test; T.reset(); T.seed(7); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.placePlayer(300,0); T.placeThief(1700,0);
     const p0=T.state().paused;
     window.__pad.buttons[9].pressed=true; T.pollGamepad();
@@ -1581,7 +1581,7 @@ test('TGP7: gamepad ↓ (analógico) desembarca do elevador durante OPEN — mer
   await openGame(page);
   const r=await page.evaluate(()=>{
     const T=window.KK.test;
-    T.reset(); T.seed(7); T.freeze(true); T.setTime(50); T.setLives(4);
+    T.reset(); T.seed(7); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.placeThief(1700,0);
     const out={};
     T.placePlayer(960,0);
@@ -1673,7 +1673,7 @@ test('TGP10: calibração completa — fases dirigidas pelo stub, salva por id, 
   expect(saved.map.pause.btns).toEqual([9]);
   // Act 2: runtime usa o mapa salvo — hat calibrado move o policial (baseline não cobriria eixo 9)
   const moved = await page.evaluate(() => {
-    const T = window.KK.test; T.reset(); T.freeze(true); T.setTime(50); T.setLives(4);
+    const T = window.KK.test; T.reset(); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.placePlayer(300,0); T.placeThief(1700,0);
     const x0 = T.state().player.x;
     window.__pad.axes[9] = -1; // valor calibrado p/ ←
@@ -1686,7 +1686,7 @@ test('TGP10: calibração completa — fases dirigidas pelo stub, salva por id, 
   // Act 3: storage corrompido → fallback gracioso p/ baseline, sem crash
   await page.evaluate(() => { localStorage.setItem('kk-gpmap:TEST-PAD','{{{corrompido'); });
   const ok = await page.evaluate(() => {
-    const T = window.KK.test; T.reset(); T.freeze(true); T.setTime(50); T.setLives(4);
+    const T = window.KK.test; T.reset(); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.placePlayer(300,0); T.placeThief(1700,0);
     window.__pad.axes = Array(10).fill(0); window.__pad.buttons[14].pressed = true; // baseline: D-pad btn 14
     T.pollGamepad(); for(let i=0;i<10;i++) T.step(0.016);
