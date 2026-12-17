@@ -9,9 +9,11 @@
   /* Tarefa 7.1 (SPEC §11.5): tela inicial 16-bit. As variáveis espelham MAT e são sincronizadas
      do objeto MAT em runtime (syncMatVars, após a definição de MAT) — paleta estruturada como
      fonte única; os valores abaixo são o fallback idêntico para o primeiro paint. */
-  :root{--m-navy0:#0a0f30;--m-navy1:#112288;--m-navy3:#4477ee;--m-petrol1:#1a3242;--m-petrol4:#639aab;
-        --m-metal2:#3a3a4a;--m-metal4:#c8c8d8;--m-ivory2:#f0f0f0;--m-gold2:#f0c020;--m-gold3:#ffe066;
-        --m-accent1:#881122;--m-accent2:#cc2233}
+  /* Fallbacks idênticos aos índices espelhados por syncMatVars (MAT 7 tons/família — overhaul 2026-12):
+     navy0/1/3, petrol1/4, metal2/4, ivory2, gold2/3, accent1/2. */
+  :root{--m-navy0:#0c0620;--m-navy1:#0a0f30;--m-navy3:#2244cc;--m-petrol1:#0e1a24;--m-petrol4:#3d7183;
+        --m-metal2:#181818;--m-metal4:#999999;--m-ivory2:#b8b8c8;--m-gold2:#b08010;--m-gold3:#f0c020;
+        --m-accent1:#5c0f1a;--m-accent2:#881122}
   #title{position:fixed;inset:0;background:var(--m-navy0);color:var(--m-ivory2);font-family:'Courier New',monospace;
          letter-spacing:.5px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:5;
          background-image:repeating-linear-gradient(0deg,rgba(26,50,66,.35) 0 2px,transparent 2px 4px); /* scanlines sutis */
@@ -1004,21 +1006,26 @@ function startLevel(){
   showMsg(`FASE ${level} — ESCADA ${upConn(1).side==='left'?'ESQUERDA':'DIREITA'}`,1.6);
 }
 
-/* ============ PALETA 16-BIT (Tarefa 6.1 — SPEC §11.1) ============
+/* ============ PALETA 16-BIT (Tarefa 6.1 — SPEC §11.1; overhaul de arte 2026-12: 7 tons/família) ============
    MAT é a PALETA ESTRUTURADA e coerente (fundamento consumido pelas Tarefas 6.2–6.5):
-   cada material é uma rampa de tons escuro→claro (3–5 tons por material, sombras incluídas).
+   cada material é uma RAMPA DE 7 TONS ordenada sombra→realce: índice 0 = sombra/contorno
+   (desaturada, matiz frio desviado — não simples escurecimento), índice 3 = tom ÂNCORA
+   (o tom base anterior de cada família), índice 6 = realce quente (mais claro/queimado).
+   Os índices 1–5 preservam os tons anteriores na mesma ordem, então as referências existentes
+   (syncMatVars, CPAL) mantêm o papel visual: 0 escuro → 3 base → 6 claro. Sombreamento
+   luz/meio/sombra dos sprites usa a rampa completa + dithering (Tarefas 6.2–6.5).
    Regra de saturação §11.1: piso/lojas/fundo usam materiais DESSATURADOS (petrol, metal, wood,
    ivory); elementos interativos usam os mais saturados (navy do policial, accent do ladrão, gold
-   de itens/luz). `MAT.navy[2]` = tom base; índice 0 = sombra/contorno, último = realce. */
+   de itens/luz). `MAT.navy[3]` = tom base do marinho. */
 const MAT={
-  navy:  ['#0a0f30','#112288','#2244cc','#4477ee','#8ab0ff'], // marinho — uniforme policial (interativo)
-  petrol:['#0e1a24','#1a3242','#28505f','#3d7183','#639aab'], // azul petróleo — paredes/fundo/tech (dessaturado)
-  metal: ['#101014','#181818','#3a3a4a','#999999','#c8c8d8'], // cinzas metálicos — trilhos/elevador/carrinho
-  ivory: ['#8a8a98','#b8b8c8','#f0f0f0','#ffffff'],            // marfim — camisa do ladrão, luzes suaves
-  wood:  ['#3a1c0e','#5c2c14','#884422','#b06a34','#d99a5b'], // madeira quente — rádio, prateleiras
-  gold:  ['#7a5210','#b08010','#f0c020','#ffe066','#fff7c0'], // iluminação dourada — luzes, itens, brilho
-  skin:  ['#8a5a3a','#c89060','#f0c090','#ffd9b0'],            // pele — rosto/mãos
-  accent:['#5c0f1a','#881122','#cc2233','#ff5566'],            // acento vermelho — ladrão/perigo (interativo)
+  navy:  ['#0c0620','#0a0f30','#112288','#2244cc','#4477ee','#8ab0ff','#ccd6ff'], // marinho — uniforme policial (interativo)
+  petrol:['#0c1226','#0e1a24','#1a3242','#28505f','#3d7183','#639aab','#a9cfc4'], // azul petróleo — paredes/fundo/tech (dessaturado)
+  metal: ['#0a0812','#101014','#181818','#3a3a4a','#999999','#c8c8d8','#e8e2d4'], // cinzas metálicos — trilhos/elevador/carrinho
+  ivory: ['#5c5c7a','#8a8a98','#b8b8c8','#f0f0f0','#ffffff','#fffcf0','#fff3d9'], // marfim — camisa do ladrão, luzes suaves
+  wood:  ['#241016','#3a1c0e','#5c2c14','#884422','#b06a34','#d99a5b','#ffd9a3'], // madeira quente — rádio, prateleiras
+  gold:  ['#4e3a0e','#7a5210','#b08010','#f0c020','#ffe066','#fff7c0','#fffbe0'], // iluminação dourada — luzes, itens, brilho
+  skin:  ['#5e4448','#8a5a3a','#c89060','#f0c090','#ffd9b0','#ffe9cc','#fff5e4'], // pele — rosto/mãos
+  accent:['#3a0a20','#5c0f1a','#881122','#cc2233','#ff5566','#ff7766','#ff9988'], // acento vermelho — ladrão/perigo (interativo)
 };
 /* Tarefa 7.1 (SPEC §11.5): a tela inicial é DOM/CSS — sincroniza as variáveis CSS a partir de MAT
    (fonte única da paleta). O CSS mantém os mesmos valores como fallback para o primeiro paint. */
