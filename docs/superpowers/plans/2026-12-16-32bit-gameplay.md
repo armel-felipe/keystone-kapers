@@ -152,6 +152,11 @@ git commit -m "feat: percepção frontal do ladrão 200→400 (vira o rumo de ma
 
 ### Task 4: Biplano — menor, mais rápido (>180 u/s), persegue o policial
 
+> **⚠️ REVISÃO DO DONO 2026-12-17:** a perseguição desta task foi **revertida pela Task 6** — o biplano
+> **patrulha** (rota linear, rebate nas extremidades do prédio e retorna), NÃO persegue. Motivo: bug
+> observado no playtest (avião "gruda" acima da cabeça do policial, oscilando em torno do x dele; levantar
+> sempre colidia). Velocidade >180 escalando, hitbox menor (40) e altitude (PLANE_BASE=34) **permanecem**.
+
 **Files:**
 - Modify: `kk.html` — `OB.PLANE_BASE`/`PLANE_TH` (L385), `makeObstacle` tipo 'plane' (L407: `hit.w=52`), `phaseProfile` curva do avião (L205), `planeSpeed()` (L395), `updatePlane` (L519-522)
 - Test: `tests/kk.spec.js` (T04, T20, T20b)
@@ -245,11 +250,60 @@ git commit -m "feat: bolas de praia avançam em direção ao policial (alta/baix
 
 ---
 
-### Task 6: Roadmap (score persistente) + README + fechamento da suíte
+### Task 6: Biplano patrulha em vez de persegue (revisão do dono 2026-12-17)
+
+**Files:**
+- Modify: `kk.html` — `updatePlane` (~L540-545: remover perseguição, voltar à patrulha linear) + bloco de comentário (~L535-539)
+- Test: `tests/kk.spec.js` — T04 (título + seção D: perseguição → patrulha/rebote)
+- Modify: `SPEC_Keystone_Kapers_16bit.md` — §9.4 (perseguição → patrulha) e §13 (linha T04, se mencionar)
+
+**Interfaces:**
+- Consumes: nada novo (revisão da Task 4: mantém curva de velocidade 185–240, hit.w=40, PLANE_BASE=34).
+- Produces: `updatePlane` faz o avião **patrulhar em rota linear em TODOS os pisos** (segue `o.dir`, rebate em BX0+24/BX1-24 e retorna) — sem perseguição. Velocidade/altitude/hitbox inalteradas.
+
+**Contexto da revisão (dono 2026-12-17):** o dono playtestou a perseguição da Task 4 e reportou bug: o avião "gruda" acima da cabeça do policial (oscila em torno do x dele) e levantar sempre colide. Correção: rota linear/patrulha ("segue a trajetória até encontrar uma extremidade do prédio e retornar"). Velocidade >180 mantida ("Sim, mantém >180"); altitude confirmada correta ("A altitude está correta").
+
+- [ ] **Step 1: Atualizar T04 (título + seção D) para patrulha (RED)**
+
+O título do T04 diz "persegue o policial no mesmo piso (>180 u/s)" → mudar para "patrulha (rota linear, rebate nas extremidades; >180 u/s)". A seção D atual afirma perseguição (`expect(d.x1).toBeLessThan(d.x0)` — avião fecha com o policial em 300 partindo de 1500). Reescrever a D para afirmar **patrulha**, no estilo existente do T04 (T.reset/seed/freeze/placePlayer/spawnObstacleProbe/step):
+- Avião no piso do policial com dir=+1 (default): move para a **direita** (afastando do policial) — `x1 > x0` por ≈ speed×0,48 s (linear, >180 u/s); **não persegue** (dir não inverte para o policial).
+- **Rebote:** avião perto da extremidade direita (BX1-24=1856) inverte direção (dir → -1) e retorna — "bate na extremidade e retorna". (O snapshot `T.state().obstacles[].dir` expõe a direção — T19-C já usa.)
+- Manter: velocidade >180 (`speed0`), agachado passa por baixo (livesAfter=4).
+- Grep na suíte por outras menções a perseguição do avião ("persegue" + plane) e ajustar se houver. Não remover testes.
+
+- [ ] **Step 2: Rodar e ver falharem**
+
+Run: `npx playwright test`
+Expected: FAIL no T04-D (avião ainda persegue: x1 < x0).
+
+- [ ] **Step 3: Implementar em `updatePlane`** — remover a perseguição (`const sameFloor=...` + `if(sameFloor) o.dir=Math.sign(player.x-o.x)||o.dir||1;`), voltando à patrulha linear em TODOS os pisos; atualizar o bloco de comentário (~L535-539, que hoje diz "persegue o x dele no MESMO piso"):
+
+```js
+function updatePlane(o,dt){
+  o.x+=o.dir*o.speed*dt; // rota linear: patrulha e rebate nas extremidades (revisão do dono 2026-12-17: NÃO persegue)
+  if(o.x<BX0+24){o.x=BX0+24;o.dir=1;} if(o.x>BX1-24){o.x=BX1-24;o.dir=-1;}
+}
+```
+
+- [ ] **Step 4: Rodar e ver passarem**
+
+Run: `npx playwright test`
+Expected: PASS — suíte verde (T04-D green com patrulha; nenhum outro quebrado).
+
+- [ ] **Step 5: Atualizar a SPEC §9.4** (perseguição → patrulha: rota linear, rebate nas extremidades do prédio; velocidade >180 escalando com a dificuldade; altitude à altura da cabeça — em pé colide/letal, agachado passa) e commitar:
+
+```bash
+git add kk.html tests/kk.spec.js SPEC_Keystone_Kapers_16bit.md
+git commit -m "feat: biplano patrulha (rota linear, rebate nas extremidades) em vez de perseguir — revisão do dono"
+```
+
+---
+
+### Task 7: Roadmap (score persistente) + README + fechamento da suíte
 
 **Files:**
 - Modify: `roadmap.md` — novo item "Score persistente (futuro)"
-- Modify: `README.md` — seção "Regras" (60 s, biplano persegue, bolas movem)
+- Modify: `README.md` — seção "Regras" (60 s, biplano patrulha, bolas movem)
 - Test: `tests/kk.spec.js` — suíte completa verde
 
 **Interfaces:**
@@ -258,7 +312,7 @@ git commit -m "feat: bolas de praia avançam em direção ao policial (alta/baix
 
 - [ ] **Step 1: Adicionar item ao `roadmap.md`** — "Score persistente (high score entre sessões, `localStorage`) — a ser implementado futuramente (pedido do dono, 2026-12-16)."
 
-- [ ] **Step 2: Atualizar `README.md`** seção "Regras": tempo 60 s; biplano persegue o policial (mais rápido que ele; agachar salva, em pé custa 1 vida); bolas avançam ao policial (alta=agachar, baixa=saltar); início do policial no canto oposto à escada.
+- [ ] **Step 2: Atualizar `README.md`** seção "Regras": tempo 60 s; biplano patrulha (rota linear, rebate nas extremidades do prédio; mais rápido que o policial; agachar salva, em pé custa 1 vida); bolas avançam ao policial (alta=agachar, baixa=saltar); início do policial no canto oposto à escada. **Atualizar também a contagem de testes do README** (hoje desatualizada: diz "55 testes"; valor final = contagem real da suíte verde).
 
 - [ ] **Step 3: Rodar a suíte completa**
 

@@ -24,8 +24,9 @@
 - **MAT** (kk.html:987): 8 famílias de material (navy, petrol, metal, ivory, wood, gold, skin, accent),
   cada uma uma rampa de 4–5 tons (índice 0 = sombra/contorno → último = realce). **Fonte única da paleta**:
   `syncMatVars()` espelha em CSS vars (tela título/overlay seguem junto).
-- **PAL** (legado 16×16, obstáculos, scale 3) e **CPAL** (chaves de 1 caractere dos sprites de
-  personagem → rampas MAT).
+- **CPAL** (chaves de 1 caractere dos sprites de personagem → rampas MAT) é a única paleta ativa de
+  personagem. **PAL** (legado 16×16) é dead code: `drawSpr` só é chamado 2× (kk.html:2060, 2075), ambas
+  com CPAL em scale 1; obstáculos são `fillRect` procedural, não matriz PAL. Todo o trabalho novo passa por MAT.
 - **SPR**: matrizes de pixels como strings de texto (officer: idle/run×6/crouch/jump/fall/climb/capture/
   impact; thief: idle/run×6/travel/board). Policial ≈ 24×44 px de arte, desenhado por `drawSpr` em
   scale 1 (1 px de arte = 1 px de tela; altura == hitbox: pé 44 / agachado 22).
@@ -71,12 +72,13 @@
    inicial atravessando o nível.
 2. **Percepção frontal do ladrão 200 → 400:** a distância de "estar de encontro" em que o ladrão vira o
    rumo da fuga. **A traseira (100) permanece.** (Dono confirmou: é a distância do caso frontal.)
-3. **Biplano: menor, mais rápido (mais rápido que o policial), persegue o policial** (segue a posição X
-   dele na tela visível). **Agachar (↓) continua salvando** — o avião voa alto o bastante para agachar
-   passar por baixo. **Contato em pé mantém 1 vida de perda** (`PLANE_FATAL=true`, dono confirmou). Como o
-   avião é mais rápido que o policial (>180 u/s) e agachar não deixa mais lento, vira zona de "sempre
-   agachado" nesse andar — o policial escapa trocando de andar. Curva de velocidade do avião (hoje
-   65–130 u/s) sobe acima de 180 (tuning).
+3. **Biplano: menor, mais rápido (mais rápido que o policial), PATRULHA** — **revisão do dono
+   2026-12-17:** o avião **NÃO persegue**; ele segue a **rota linear** (patrulha) até uma extremidade do
+   prédio e **retorna/rebate**. A perseguição implementada na Task 4 gerou um bug observado pelo dono: o
+   avião "grudava" acima da cabeça do policial (oscilava em torno do x dele) e levantar sempre colidia.
+   **Agachar (↓) continua salvando** — altitude à altura da cabeça (`PLANE_BASE=34`: em pé colide/perde 1
+   vida, agachado 22 passa por baixo; dono confirmou "a altitude está correta"). **Velocidade >180 u/s
+   escalando com a dificuldade** (dono confirmou "Sim, mantém >180"; curva 185–240 da Task 4 permanece).
 4. **Bolas de praia avançam em direção ao policial, como carrinhos** (dono confirmou). **Mantêm as
    variantes alta/baixa:** alta exige agachar, baixa exige saltar. Hoje o arco é senoidal fixo; passa a
    ter deslocamento horizontal em direção ao policial.
@@ -116,6 +118,16 @@
 3. **Branding = mantém o nome:** docs/título continuam "16-bit"; só a arte muda para o clima 32-bit. Sem
    renomear arquivo da spec/README/CHANGELOG/título. (Decisão do dono — a identidade fica 16-bit mesmo com
    o visual 32-bit.)
+4. **Biplano = PATRULHA, não perseguição (revisão do dono 2026-12-17):** após playtestar a perseguição da
+   Task 4, o dono reportou um bug: o avião "persegue de forma muito responsiva" e fica **sempre posicionado
+   acima da cabeça do policial** (oscila em torno do x dele — artefato de jitter previsto no review da
+   Task 4), e se o policial levantar **sempre colide**. Decisão do dono: o avião **não persegue** — segue a
+   **rota linear/patrulha** até uma extremidade do prédio e **retorna/rebate**. Velocidade **mantém >180**
+   escalando com a dificuldade ("Sim, mantém >180"); **altitude PLANE_BASE=34 confirmada correta** ("A
+   altitude está correta": em pé colide/letal, agachado passa por baixo). Implementado na Task 6 (revisão).
+5. **Sprites 32-bit à la Metal Slug (lembrete do dono 2026-12-17):** o overhaul de arte (plano separado
+   `2026-12-16-32bit-art.md`, fase 2) deve entregar sprites com **detalhe e cores similares a videogame
+   32-bit — Metal Slug como referência principal** para detalhe dos sprites e cores.
 
 ## O que fica para o builder
 
