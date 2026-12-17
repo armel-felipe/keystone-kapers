@@ -203,8 +203,8 @@ function phaseProfile(level){
   const L=Math.max(1,level);
   const cart = L<3?0:clamp(75+(L-3)*6,75,135);
   /* §10 (decisão do dono, Task 4): o biplano é AMEAÇA REAL — MAIS rápido que o policial (OFF_SPEED=180):
-     rampa 185→240 com clamp (teto 240 a partir da fase 14). Persegue o x do policial no MESMO piso
-     (updatePlane); a fuga é trocar de piso — correr não o adianta. */
+     rampa 185→240 com clamp (teto 240 a partir da fase 14). Patrulha em rota linear, rebatendo nas
+     extremidades (updatePlane; revisão do dono 2026-12-17); a fuga é trocar de piso — correr não o adianta. */
   const plane= L<4?0:clamp(185+(L-4)*6,185,240);
   const thief= clamp(CONFIG.THIEF_SPEED0+(L-1)*8,CONFIG.THIEF_SPEED0,CONFIG.THIEF_SPEED_MAX);
   /* §10: L5=25% bolas altas, L6=50% (tabela). Rampa suave L7+ até o teto 0.60. */
@@ -533,14 +533,12 @@ function updateBall(o,dt){
   o.pose.hc=o.hcMin+(o.hcMax-o.hcMin)*Math.abs(Math.sin(Math.PI*o.t/o.period));
 }
 /* Biplano (§9.4): voo horizontal à altura fixa (pose.base=34). Agachado (22 u) passa; em pé (44 u) colide.
-   Decisão do dono (Task 4): MAIS rápido que o policial (>180 u/s) e persegue o x dele no MESMO piso
-   (mesmo padrão de direção do carrinho: Math.sign(player.x-o.x)||o.dir||1); em OUTRO piso mantém a
-   patrulha/rebote nas extremidades — NÃO cruza pisos. A fuga do biplano é trocar de piso (correr não
-   adianta: ele é mais rápido que OFF_SPEED=180). */
+   Revisão do dono (2026-12-17, Task 6): o biplano PATRULHA — rota linear em TODOS os pisos (segue o.dir,
+   rebate em BX0+24/BX1-24 e retorna); NÃO persegue o policial (bug da perseguição da Task 4: o avião
+   "grudava" acima da cabeça dele e levantar sempre colidia). Velocidade >180 escalando com a dificuldade
+   mantida; a fuga do biplano é trocar de piso (correr não adianta: ele é mais rápido que OFF_SPEED=180). */
 function updatePlane(o,dt){
-  const sameFloor=player.floor===o.floor;
-  if(sameFloor) o.dir=Math.sign(player.x-o.x)||o.dir||1; // persegue o x do policial (padrão do carrinho)
-  o.x+=o.dir*o.speed*dt;
+  o.x+=o.dir*o.speed*dt; // rota linear: patrulha e rebate nas extremidades (revisão do dono 2026-12-17: NÃO persegue)
   if(o.x<BX0+24){o.x=BX0+24;o.dir=1;} if(o.x>BX1-24){o.x=BX1-24;o.dir=-1;}
 }
 

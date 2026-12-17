@@ -184,7 +184,7 @@ A fórmula atual `L-8-abs(sin(t*5))*10` não oferece altura suficiente para agac
 
 ### 9.4 Rádio e biplano
 
-Rádio permanece imóvel, com altura inicial 25–30 u. Rádios em pares devem respeitar distâncias suficientes para dois saltos ou um salto comprovadamente possível. Biplano mantém voo horizontal, com base sugerida a 34 u acima do piso e topo a 48–52 u; jogador agachado a 22 u passa com folga, jogador em pé colide (fatal por padrão, `PLANE_FATAL`). Decisão do dono (Task 4): o biplano é uma AMEAÇA REAL — voa MAIS rápido que o policial (>180 u/s = `OFF_SPEED`; rampa 185→240 com clamp) e persegue o x do policial no MESMO piso (mesmo padrão de direção do carrinho); em outro piso patrulha/rebate nas extremidades e NÃO cruza pisos. Hitbox horizontal estreita (40 u ≤ sprite): agachar continua salvando (base 34 > 22 agachado) — a fuga do biplano é trocar de piso, pois correr não o adianta. Evitar trajetórias em que seja necessário saltar e agachar simultaneamente. Aviões e carrinhos em ondas devem ter intervalos legíveis.
+Rádio permanece imóvel, com altura inicial 25–30 u. Rádios em pares devem respeitar distâncias suficientes para dois saltos ou um salto comprovadamente possível. Biplano mantém voo horizontal, com base sugerida a 34 u acima do piso e topo a 48–52 u; jogador agachado a 22 u passa com folga, jogador em pé colide (fatal por padrão, `PLANE_FATAL`). Decisão do dono (Task 4): o biplano é uma AMEAÇA REAL — voa MAIS rápido que o policial (>180 u/s = `OFF_SPEED`; rampa 185→240 com clamp). Revisão do dono (2026-12-17, Task 6): o biplano **patrulha** — rota linear em todos os pisos, rebate nas extremidades do prédio (BX0+24/BX1−24) e retorna; NÃO persegue o policial (a perseguição da Task 4 fazia o avião "grudar" acima da cabeça dele e levantar sempre colidir). Velocidade >180 escalando com a dificuldade mantida; altitude confirmada correta (base 34: em pé colide/letal, agachado passa por baixo). Hitbox horizontal estreita (40 u ≤ sprite): agachar continua salvando (base 34 > 22 agachado) — a fuga do biplano é trocar de piso, pois correr não o adianta. Evitar trajetórias em que seja necessário saltar e agachar simultaneamente. Aviões e carrinhos em ondas devem ter intervalos legíveis.
 
 ### 9.5 Calibração do salto
 
@@ -210,7 +210,7 @@ A dificuldade aumenta após uma captura, nunca após uma morte. Tempo, penalidad
 | 13–16 | Combinações variadas, ondas mais densas | 120–130 | 239–240 | 165 |
 | 17+ | Dificuldade no teto, padrões alternados | ≤135 | ≤240 | ≤170 |
 
-Decisão do dono (Task 4): a coluna avião foi elevada para ACIMA de `OFF_SPEED` (180 u/s) — o biplano persegue o policial no mesmo piso (a fuga é trocar de piso). Rampa `185+(L−4)×6` com clamp em 240 (teto a partir da fase 14); o valor de introdução (fase 4) é 185.
+Decisão do dono (Task 4): a coluna avião foi elevada para ACIMA de `OFF_SPEED` (180 u/s) — o biplano é mais rápido que o policial (a fuga é trocar de piso). Revisão do dono (2026-12-17, Task 6): o biplano **patrulha** (rota linear, rebate nas extremidades do prédio e retorna), NÃO persegue o policial. Rampa `185+(L−4)×6` com clamp em 240 (teto a partir da fase 14); o valor de introdução (fase 4) é 185.
 
 Quantidades são totais no mundo, distribuídas entre os quatro pisos; evitar concentrar tudo no mesmo corredor. Proposta de teto a partir da fase 17: 8 carrinhos, 6 bolas, 6 rádios, 4 aviões, sem obrigatoriedade de preencher todos. Aplicar limites locais (por exemplo, no máximo dois obstáculos simultâneos na zona de reação), aumentar densidade apenas se o validador de superabilidade aprovar. Não usar `level` diretamente em velocidades sem `clamp`.
 
@@ -278,7 +278,7 @@ Ordem de simulação recomendada: ler input, atualizar relógio e infraestrutura
 | T01 | Colidir com carrinho com 30 s e 4 vidas | 21 s, 4 vidas, mesma posição/fase, sem reset |
 | T02 | Permanecer sobre rádio por 2 s | Só uma penalidade até separar e voltar a tocar |
 | T03 | Colidir com 8 s restantes | 0 s, uma vida perdida, tentativa reiniciada com 60 s |
-| T04 | Tocar biplano em pé / agachado; perseguição do biplano | Em pé perde vida se modo letal; agachado passa; modo não letal desconta 9 s; avião persegue no mesmo piso (>180 u/s) e patrulha em outro piso |
+| T04 | Tocar biplano em pé / agachado; patrulha do biplano | Em pé perde vida se modo letal; agachado passa; modo não letal desconta 9 s; avião patrulha (rota linear, rebate nas extremidades; >180 u/s) |
 | T05 | Coletar saco e joia a 20 s | +18 s e +100 pontos, descontada apenas passagem natural do tempo |
 | T06 | Coletar item com 57 s | 60 s, +50 pontos, sem ultrapassar teto |
 | T07 | Capturas com 23 s nas fases 8, 9, 16, 17 | 2.300, 4.600, 4.600, 6.900 pontos respectivamente |

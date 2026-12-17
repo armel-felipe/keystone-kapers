@@ -123,7 +123,7 @@ test('T03: colisão com 8s → tempo 0, uma vida perdida, tentativa reinicia com
   expect(r.level).toBe(1);                 // fase preservada
 });
 
-test('T04: biplano em pé perde vida (PLANE_FATAL), agachado passa, modo não letal desconta 9s; persegue o policial no mesmo piso (>180 u/s)', async ({ page }) => {
+test('T04: biplano em pé perde vida (PLANE_FATAL), agachado passa, modo não letal desconta 9s; patrulha (rota linear, rebate nas extremidades; >180 u/s)', async ({ page }) => {
   await openGame(page);
   // A) em pé → PLANE_FATAL=true → perde vida
   const a = await page.evaluate(() => {
@@ -161,31 +161,33 @@ test('T04: biplano em pé perde vida (PLANE_FATAL), agachado passa, modo não le
     return { lives:s.lives, t:s.timeLeft };
   });
   expect(c.lives).toBe(4); expect(Math.round(c.t)).toBe(51); // 60 − 9
-  // D) Decisão do dono (Task 4): o biplano é MAIS rápido que o policial (>180 = OFF_SPEED) e persegue
-  //    o x dele no MESMO piso; em OUTRO piso patrulha (não cruza pisos). Agachado continua passando.
+  // D) Revisão do dono (2026-12-17): o biplano PATRULHA — rota linear em TODOS os pisos, rebate nas
+  //    extremidades do prédio e retorna; NÃO persegue o policial. Velocidade >180 mantida; agachado passa.
   const d = await page.evaluate(() => {
     const T = window.KK.test;
     T.reset(); T.seed(5); T.setLives(4); T.setTime(60); T.freeze(true);
-    T.setKey('ArrowDown', true); // agachado: o teste mede perseguição, não colisão (agachado passa sob o avião)
+    T.setKey('ArrowDown', true); // agachado: o teste mede patrulha, não colisão (agachado passa sob o avião)
     T.clearObstaclesProbe(); T.placePlayer(300, 0); T.spawnObstacleProbe('plane', 0, 1500);
     const p0 = T.state().obstacles.find(o => o.type === 'plane');
     const speed0 = p0.speed;
-    for (let i = 0; i < 30; i++) T.step(0.016); // ~0,48 s: o avião fecha ~89–115 u em direção ao policial
+    for (let i = 0; i < 30; i++) T.step(0.016); // ~0,48 s: o avião percorre ~speed×0,48 u para a DIREITA (afastando do policial)
     const p1 = T.state().obstacles.find(o => o.type === 'plane');
     const livesAfter = T.state().lives;
-    // Outro piso (1 vs 0 do policial): dir=+1 (afastando do policial) → patrulha, NÃO persegue
-    T.clearObstaclesProbe(); T.spawnObstacleProbe('plane', 1, 1500, { dir: 1 });
+    // Rebote: avião junto à extremidade direita (BX1-24=1856) com dir=+1 → bate na extremidade, inverte (dir=-1) e retorna
+    T.clearObstaclesProbe(); T.spawnObstacleProbe('plane', 0, 1850);
     for (let i = 0; i < 30; i++) T.step(0.016);
     const p2 = T.state().obstacles.find(o => o.type === 'plane');
     T.setKey('ArrowDown', false);
     T.freeze(false);
-    return { speed0, x0: p0.x, x1: p1.x, px: T.state().player.x, livesAfter, x2: p2.x };
+    return { speed0, x0: p0.x, x1: p1.x, dir1: p1.dir, livesAfter, x2: p2.x, dir2: p2.dir };
   });
   expect(d.speed0).toBeGreaterThan(180);  // biplano voa MAIS rápido que o policial (OFF_SPEED=180)
-  expect(d.x1).toBeLessThan(d.x0);        // persegue o x do policial no mesmo piso (1500 → direção 300)
-  expect(d.x1).toBeGreaterThan(d.px);     // em ~0,48 s ainda não o alcançou (perseguição, não teleporte)
-  expect(d.livesAfter).toBe(4);            // agachado passa sob o biplano perseguidor (base 34 > 22)
-  expect(d.x2).toBeGreaterThan(1500);      // em OUTRO piso: patrulha (dir=+1, afastando) — não cruza pisos
+  expect(d.x1).toBeGreaterThan(d.x0);     // patrulha: move para a direita (afastando do policial em 300), NÃO persegue
+  expect(d.x1).toBeCloseTo(d.x0 + d.speed0 * 0.48, 0); // movimento linear: ≈ speed×0,48 s
+  expect(d.dir1).toBe(1);                 // não inverte direção para o policial (não persegue)
+  expect(d.livesAfter).toBe(4);            // agachado passa sob o biplano (base 34 > 22)
+  expect(d.dir2).toBe(-1);                 // bate na extremidade direita (BX1-24=1856) e inverte
+  expect(d.x2).toBeLessThan(1850);         // retorna: deslocamento líquido para a esquerda após o rebote
 });
 
 test('T04b: policial inicia no canto oposto à escada rolante do piso 0 — ímpar à direita, par à esquerda; ladrão segue em ELEV_X (andar 1)', async ({page})=>{
