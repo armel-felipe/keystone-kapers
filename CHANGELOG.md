@@ -7,6 +7,27 @@ Versionamento do projeto. Convenção (a partir de **v1.2.1**): **semver** `vMAJ
 Tags anteriores à convenção usam nomeação temática (`v1.0-16bit`, `v1.1-gamepad`, `v1.2-calo`) — mantidas
 como estão (tags publicadas não são recriadas).
 
+## [v1.3.0] — 2026-12-17
+
+**Alterado (overhaul de regras — plano 2026-12-16-32bit-gameplay, 7 tarefas):**
+- **Tempo por tentativa: 50 → 60 s** (`CONFIG.TIME_MAX`) — tela título, testes e SPEC §3.1/§4 alinhados.
+- **Policial inicia no canto OPOSTO à escada rolante do piso 0** (derivação de geometria via `upConn(0)`/BX0/BX1:
+  ímpar à direita, par à esquerda); ladrão segue no elevador central (andar 1).
+- **Percepção frontal do ladrão: 200 → 400 u** (traseira 100 mantida) — vira o rumo de mais longe.
+- **Biplano patrulha (revisão do dono 2026-12-17):** rota linear em todos os pisos, rebate nas extremidades do
+  prédio (BX0+24/BX1-24) e retorna — NÃO persegue (a perseguição da T4 foi revertida após playtest: o avião
+  "grudava" acima da cabeça do policial). Velocidade `clamp(185+(L-4)*6,185,240)` (>180 escalando com a
+  dificuldade), hitbox 52→40, altitude PLANE_BASE=34 (em pé colide/letal; agachado passa por baixo).
+- **Bolas de praia avançam em direção ao policial** no mesmo piso (zonas do carrinho: ativação 240 / compromisso
+  160) — alta=agachar, baixa=saltar; arco e velocidade (70) inalterados.
+- README "Regras" reflete as novas regras; SPEC §2/§3.1/§7.1/§9.3/§9.4/§10/§13 atualizadas.
+
+**Adicionado**
+- Testes **T04b** (início do policial — ambas as paridades) e **T13b** (percepção frontal 400, pin
+  comportamental); T04 reescrito para patrulha; T19 cenário C (bolas perseguem). Suíte 55 → **57**.
+- `roadmap.md` item 6: **Score persistente** (high score entre sessões via `localStorage`) — trabalho futuro
+  (pedido do dono).
+
 ## [v1.2.1] — 2026-12-14
 
 **Adicionado**
