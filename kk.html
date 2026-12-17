@@ -2367,43 +2367,54 @@ function ensureBackground(){if(bgLevel!==level){rebuildBackground();bgLevel=leve
    Tudo desenhado por FUNÇÕES proceduais (spec §11.4 admite "funções ou matrizes de pixel"), consumindo as
    RAMPA DE MAT (sem hex avulso) e o helper R()/ctx. Animações usam `artT` (relógio de arte, congela em
    pausa) ou estado determinístico da sim (o.x/o.spin/o.t/elev.t/heliT). Geometria de colisão RESPEITADA:
-   cada obstáculo é desenhado dentro/na MESMA caixa {hit} usada em checkCollisions (ver biplano: hit
-   w=40 — MAIS estreito que a arte ~52, margem favorável ao jogador, §9.1/Task 4). Camadas (§11.6): estrutura+portas atrás dos
-   personagens (drawElevBack) e folhas frontais na frente (drawElevFront) — personagem A BORDO fica atrás
-   da porta; quem passa pelo corredor fica na frente. */
+   cada obstáculo é desenhado dentro/na MESMA caixa {hit} usada em checkCollisions (Tarefa 5 art-overhaul:
+   a extensão desenhada de cada prop CASA COM A CAIXA — biplano 40×14, carrinho/rádio 40×28, bola 18×18;
+   apêndices finos — cabo do carrinho, antena do rádio — ultrapassam ≤4px de forma intencional, §9.1).
+   Camadas (§11.6): estrutura+portas atrás dos personagens (drawElevBack) e folhas frontais na frente
+   (drawElevFront) — personagem A BORDO fica atrás da porta; quem passa pelo corredor fica na frente. */
 /* ---- utilitários de forma ---- */
 function diagLine(x0,y0,x1,y1,col,th){ // diagonal pixelada (blocos th×th) — corrimão/laterais das escadas
   const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0));
   for(let i=0;i<=n;i++){const t=n?i/n:0;R(lerp(x0,x1,t),lerp(y0,y1,t),th,th,col);}
 }
 function drawWheelArt(cx,cy,r,ang){ // roda com raio r e raios girando (ang = distância/raio)
-  ctx.fillStyle=MAT.metal[0];ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fill();      // pneu
+  /* Metal Slug: pneu com volume — anel externo escuro (contorno), corpo deslocado 1px p/ cima
+     (luz no topo → anel de sombra embaixo), crescente de realce no topo, cubo com sombra própria. */
+  ctx.fillStyle=MAT.metal[0];ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fill();      // contorno do pneu
+  ctx.fillStyle=MAT.metal[2];ctx.beginPath();ctx.arc(cx,cy-1,r-1,0,Math.PI*2);ctx.fill();  // pneu (meio), luz no topo
+  ctx.fillStyle=MAT.metal[3];ctx.beginPath();ctx.arc(cx,cy-1.5,Math.max(0.5,r-2.5),0,Math.PI*2);ctx.fill(); // realce superior
   ctx.fillStyle=MAT.metal[2];ctx.beginPath();ctx.arc(cx,cy,r*0.45,0,Math.PI*2);ctx.fill(); // cubo
+  ctx.fillStyle=MAT.metal[4];ctx.fillRect(Math.round(cx-1),Math.round(cy-2),1,1);          // brilho do cubo (topo)
   ctx.strokeStyle=MAT.metal[3];ctx.lineWidth=1;                                             // raios girando
   for(const a of[ang,ang+Math.PI/2]){ctx.beginPath();
     ctx.moveTo(cx-Math.cos(a)*r*0.8,cy-Math.sin(a)*r*0.8);ctx.lineTo(cx+Math.cos(a)*r*0.8,cy+Math.sin(a)*r*0.8);ctx.stroke();}
 }
 /* ---- CARRINHO (§11.4): cesto aramado, cabo, estrutura metálica, 4 rodas sugeridas, reflexo, rodas girando ----
-   hit {w:40,h:28}: desenhado dentro de x±20, de L-28 (topo) até L (pés). */
+   hit {w:40,h:28}: corpo desenhado dentro de x±20, de L-28 (topo) até L (pés). Metal Slug: fios do cesto
+   sombreados por fileira (luz em cima → sombra embaixo), aro com luz/sombra + brilho quente discreto,
+   cabo fino como apêndice intencional (≤2px além da caixa, como corrimão). */
 function drawCartArt(x,L,o){
   const dir=o.dir||1,wr=4,wy=L-wr-1,ang=(o.x||0)/wr; // rotação ∝ distância percorrida (determinístico)
   drawWheelArt(x-dir*13,wy,wr,ang);drawWheelArt(x+dir*13,wy,wr,ang);      // rodas (par visível)
   drawWheelArt(x-dir*13+dir*2,wy-1,wr-1,ang);drawWheelArt(x+dir*13+dir*2,wy-1,wr-1,ang); // par traseiro (profundidade)
-  R(x-16,L-9,32,2,MAT.metal[2]);R(x-16,L-9,32,1,MAT.metal[3]);            // estrutura/base metálica
-  R(x-15,L-9,2,6,MAT.metal[1]);R(x+13,L-9,2,6,MAT.metal[1]);              // pernas
+  R(x-16,L-9,32,2,MAT.metal[2]);R(x-16,L-9,32,1,MAT.metal[3]);            // estrutura/base metálica (luz no topo)
+  R(x-15,L-9,2,6,MAT.metal[1]);R(x+13,L-9,2,6,MAT.metal[1]);              // pernas (sombra — atrás das rodas)
   const topY=L-26;                                                          // cesto aramado (trapézio, malha)
   for(let yy=topY;yy<L-10;yy++){const t=(yy-topY)/(L-10-topY),half=lerp(17,13,t);
-    R(x-half,yy,half*2,1,MAT.metal[2]);                                       // fios horizontais
+    const tone=t<0.34?MAT.metal[3]:t<0.67?MAT.metal[2]:MAT.metal[1];          // fios horizontais: luz→meio→sombra
+    R(x-half,yy,half*2,1,tone);
     for(const s of[-1,1])R(x+s*half,yy,1,1,MAT.metal[3]);                       // bordas laterais (contorno do cesto)
   }
   for(let i=-3;i<=3;i++){const tx=i/3.5;for(let yy=topY;yy<L-10;yy++){const t=(yy-topY)/(L-10-topY);R(x+tx*lerp(17,13,t),yy,1,1,MAT.metal[1]);}} // fios verticais (declives)
-  R(x-18,topY-2,36,2,MAT.metal[4]);                                              // aro superior (realce)
+  R(x-18,topY-2,36,1,MAT.metal[4]);R(x-18,topY-1,36,1,MAT.metal[3]);            // aro superior (luz/sombra)
+  R(x-14,topY-2,7,1,MAT.gold[4]);                                               // brilho quente no aro iluminado
   ctx.fillStyle='rgba(255,255,255,.14)';ctx.fillRect(x-12,topY+1,3,11);             // reflexo no arame
-  R(x+dir*17,topY-5,dir*5,2,MAT.metal[3]);R(x+dir*21,topY-6,2,8,MAT.metal[3]);     // cabo (lado da direção)
-  R(x+dir*21,topY-6,2,2,MAT.metal[4]);
+  R(x+dir*16,topY-3,dir*4,2,MAT.metal[3]);R(x+dir*19,topY-4,2,8,MAT.metal[3]);     // cabo (lado da direção)
+  R(x+dir*19,topY-4,2,1,MAT.metal[4]);                                               // punho do cabo (realce)
 }
 /* ---- BOLA (§11.4): esfera com gomos coloridos, iluminação, rotação, sombra proporcional à altura ----
-   hit {w:18,h:18} (raio 9): esfera de raio 9 centrada em cy=L-pose.hc (MESMA geometria da colisão). */
+   hit {w:18,h:18} (raio 9): esfera de raio 9 centrada em cy=L-pose.hc (MESMA geometria da colisão).
+   Metal Slug: costuras escuras entre os gomos (definem o volume da esfera) + contorno MAT sólido. */
 function drawBallArt(x,L,o){
   const hc=o.pose?o.pose.hc:9,cy=L-hc,r=9,spin=o.spin||0;
   const hAbove=Math.max(0,hc-9),sw=Math.round(14+hAbove*0.5),so=Math.max(0.08,0.30-hAbove*0.018); // sombra ∝ altura
@@ -2411,83 +2422,104 @@ function drawBallArt(x,L,o){
   ctx.save();ctx.beginPath();ctx.arc(x,cy,r,0,Math.PI*2);ctx.clip();               // gomos: faixas que rolam (rotação)
   const cols=[MAT.accent[2],MAT.gold[2],MAT.petrol[4],MAT.ivory[2]],bw=r*2/4,off=((spin*4)%bw+bw)%bw;
   for(let i=-1;i<5;i++){ctx.fillStyle=cols[((i%4)+4)%4];ctx.fillRect(x-r+i*bw+off-bw,cy-r,bw+1,r*2);}
+  ctx.fillStyle=MAT.metal[1];                                                       // costuras entre gomos (rolam juntas)
+  for(let i=0;i<5;i++){const bx=Math.round(x-r+i*bw+off-bw);ctx.fillRect(bx,cy-r,1,r*2);}
   const g=ctx.createRadialGradient(x-3,cy-3,1,x,cy,r);                              // iluminação esférica
   g.addColorStop(0,'rgba(255,255,255,.55)');g.addColorStop(0.55,'rgba(255,255,255,0)');g.addColorStop(1,'rgba(0,0,0,.28)');
   ctx.fillStyle=g;ctx.fillRect(x-r,cy-r,r*2,r*2);ctx.restore();
-  ctx.strokeStyle='rgba(0,0,0,.35)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,cy,r,0,Math.PI*2);ctx.stroke(); // contorno
+  ctx.strokeStyle=MAT.metal[0];ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,cy,r,0,Math.PI*2);ctx.stroke(); // contorno (MAT)
 }
 /* ---- RÁDIO (§11.4): gabinete de madeira, mostrador, alto-falante, botões; contorno bem distinto ----
-   hit {w:40,h:28}: gabinete ocupa x±20, L-28..L. Contorno escuro de 1px garante leitura contra o fundo. */
+   hit {w:40,h:28}: extensão desenhada = MESMA caixa (contorno wood[0] por DENTRO, x±20, L-28..L).
+   Metal Slug: gabinete luz/meio/sombra (wood[4]/[2]/[1]), recorte do falante com sombra/topo claro,
+   mostrador com volume, antena fina como apêndice intencional (≤4px acima da caixa). */
 function drawRadioArt(x,L,o){
   const w=40,h=28,x0=x-w/2,topY=L-h;
-  R(x0-1,topY-1,w+2,h+1,MAT.wood[0]);                                                // contorno distinto
-  R(x0,topY,w,h,MAT.wood[2]);R(x0,topY,w,2,MAT.wood[4]);R(x0,topY+h-3,w,3,MAT.wood[1]); // gabinete + luz/sombra
-  R(x0,topY,2,h,MAT.wood[3]);R(x0+w-2,topY,2,h,MAT.wood[1]);                           // laterais
+  R(x0,topY,w,h,MAT.wood[0]);                                                                // contorno/base (bordas escuras)
+  R(x0+1,topY+1,w-2,h-2,MAT.wood[2]);                                                            // gabinete (meio)
+  R(x0+1,topY+1,w-2,2,MAT.wood[4]);R(x0+1,topY+h-3,w-2,2,MAT.wood[1]); // luz no topo / sombra na base
+  R(x0+1,topY+1,2,h-2,MAT.wood[3]);R(x0+w-3,topY+1,2,h-2,MAT.wood[1]);             // laterais (esq. luz, dir. sombra)
   R(x0+3,topY+5,17,17,MAT.wood[1]);                                                      // recorte do alto-falante
+  R(x0+3,topY+5,17,1,MAT.wood[0]);R(x0+3,topY+21,17,1,MAT.wood[3]);            // sombra no topo do recorte / lábio de luz
   for(let gy=0;gy<4;gy++)for(let gx=0;gx<4;gx++)R(x0+5+gx*4,topY+7+gy*4,2,2,MAT.wood[0]);   // grelha (furos)
-  ctx.fillStyle=MAT.ivory[2];ctx.beginPath();ctx.arc(x0+29,topY+12,6,0,Math.PI*2);ctx.fill(); // mostrador
+  ctx.fillStyle=MAT.ivory[1];ctx.beginPath();ctx.arc(x0+29,topY+12.5,6,0,Math.PI*2);ctx.fill(); // mostrador (base sombra)
+  ctx.fillStyle=MAT.ivory[3];ctx.beginPath();ctx.arc(x0+28.5,topY+11.5,5.5,0,Math.PI*2);ctx.fill(); // face (luz)
   ctx.strokeStyle=MAT.wood[0];ctx.lineWidth=1;ctx.beginPath();ctx.arc(x0+29,topY+12,6,0,Math.PI*2);ctx.stroke();
   for(let i=0;i<6;i++){const a=i*Math.PI/3;R(x0+29+Math.cos(a)*5-0.5,topY+12+Math.sin(a)*5-0.5,1,1,MAT.wood[0]);} // marcações
   ctx.strokeStyle=MAT.accent[2];ctx.beginPath();ctx.moveTo(x0+29,topY+12);ctx.lineTo(x0+32,topY+9);ctx.stroke();    // ponteiro
-  R(x0+24,topY+21,5,4,MAT.accent[2]);R(x0+31,topY+21,5,4,MAT.gold[2]);                      // botões
-  R(x0+w-4,topY-6,1,6,MAT.metal[3]);R(x0+w-5,topY-7,3,2,MAT.metal[4]);                       // antena
+  R(x0+24,topY+21,5,4,MAT.accent[2]);R(x0+24,topY+21,5,1,MAT.accent[3]);          // botão vermelho (luz no topo)
+  R(x0+31,topY+21,5,4,MAT.gold[2]);R(x0+31,topY+21,5,1,MAT.gold[3]);              // botão dourado (luz no topo)
+  R(x0+w-4,topY-3,1,3,MAT.metal[3]);R(x0+w-5,topY-4,3,1,MAT.metal[4]);                       // antena (apêndice fino)
 }
 /* ---- BIPLANO (§11.4): fuselagem, duas asas, cauda, hélice animada, contraste forte com fundo ----
-   hit {w:40,h:14} (Task 4): a caixa de colisão é MAIS ESTREITA que a arte (~52px: fuselagem 48 + nariz) —
-   margem favorável ao jogador (§9.1: hit ≤ sprite). Geometria vertical inalterada (base=L-pose.base, topo=base-14). */
+   hit {w:40,h:14}: a extensão desenhada CASA COM A CAIXA DE COLISÃO ATUAL (x±20, base-14..base-1) —
+   arte nunca excede o hitbox (§9.1: hit ≤ sprite; valor 40 confirmado em makeObstacle, não o 52 obsoleto).
+   Metal Slug: fuselagem luz/meio/sombra (accent[3]/[2]/[0]), asas ivory com sombra embaixo, hélice como
+   disco animado de 2px sobre o nariz (dentro da caixa). Geometria vertical inalterada (pose.base). */
 function drawPlaneArt(x,L,o){
   const dir=o.dir||1,base=L-(o.pose?o.pose.base:34),cy=base-7; // cy = centro da caixa 14px (hit h=14)
-  R(x-24,cy-4,48,8,MAT.accent[2]);R(x-24,cy-4,48,2,MAT.accent[3]);R(x-24,cy+2,48,2,MAT.accent[0]); // fuselagem (contraste)
-  R(x+dir*22,cy-3,dir*4,6,MAT.metal[3]);                                                      // nariz
+  R(x-20,cy-3,40,6,MAT.accent[2]);                                  // fuselagem (meio) — 40 col = hit.w
+  R(x-20,cy-3,40,1,MAT.accent[3]);R(x-20,cy+2,40,1,MAT.accent[0]);  // luz no topo / sombra na base
+  R(x-dir*17,cy-7,dir*30,1,MAT.ivory[3]);R(x-dir*17,cy-6,dir*30,1,MAT.ivory[1]); // asa superior (luz/sombra)
+  R(x-10,cy+3,20,1,MAT.ivory[2]);R(x-10,cy+4,20,1,MAT.ivory[0]);    // asa inferior (sombra embaixo)
+  R(x-10,cy-5,1,2,MAT.metal[2]);R(x,cy-5,1,2,MAT.metal[2]);R(x+10,cy-5,1,2,MAT.metal[2]); // estrutos/cabines
+  R(x-dir*20,cy-7,dir*4,4,MAT.accent[2]);R(x-dir*20,cy-7,dir*4,1,MAT.accent[3]); // empenagem vertical (cauda)
+  R(x+dir*11,cy-3,6,2,MAT.petrol[4]);R(x+dir*11,cy-3,2,1,MAT.petrol[6]);          // para-brisa/cockpit (luz)
   const pb=Math.abs(Math.sin(artT*25));                                                             // hélice animada (disco vertical)
-  ctx.fillStyle=`rgba(220,220,235,${(0.22+0.5*pb).toFixed(3)})`;ctx.fillRect(x+dir*26-1,cy-8,2,16);
-  R(x+dir*26-1,cy-1,2,2,MAT.metal[4]);                                                                // cubo da hélice
-  R(x-10,cy-11,26,3,MAT.ivory[2]);R(x-10,cy-11,26,1,MAT.ivory[3]);                                       // asa superior
-  R(x-8,cy+6,22,3,MAT.ivory[1]);                                                                             // asa inferior
-  R(x-8,cy-8,1,14,MAT.metal[2]);R(x+12,cy-8,1,14,MAT.metal[2]);R(x+2,cy-8,1,14,MAT.metal[1]);                 // cabines/estrutos
-  R(x-dir*24,cy-10,dir*7,3,MAT.accent[2]);R(x-dir*24,cy-10,2,10,MAT.accent[1]);                                // empenagem vertical (cauda)
-  R(x-dir*26,cy-2,dir*7,3,MAT.ivory[1]);                                                                             // estabilizador horizontal
-  R(x+dir*6,cy-7,7,4,MAT.petrol[4]);R(x+dir*6,cy-7,7,1,MAT.ivory[3]);                                                  // para-brisa/cockpit
-  R(x-6,cy+9,2,3,MAT.metal[1]);R(x+6,cy+9,2,3,MAT.metal[1]);R(x-9,cy+12,7,2,MAT.metal[0]);R(x+4,cy+12,7,2,MAT.metal[0]); // trem de pouso
+  ctx.fillStyle=`rgba(220,220,235,${(0.22+0.5*pb).toFixed(3)})`;ctx.fillRect(x+dir*18,cy-6,dir*2,12);
+  R(x+dir*18,cy-1,dir*2,2,MAT.metal[4]);                                                                // cubo da hélice
+  R(x-8,cy+5,2,1,MAT.metal[2]);R(x+6,cy+5,2,1,MAT.metal[2]);R(x-9,cy+6,4,1,MAT.metal[0]);R(x+5,cy+6,4,1,MAT.metal[0]); // trem de pouso
 }
 /* ---- ITENS (§11.4) ---- */
-/* SACO: tecido, amarração, volume, brilho discreto de coleta. Silhueta ARREDONDADA (≠ joia angular). */
+/* SACO: tecido, amarração, volume, brilho discreto de coleta. Silhueta ARREDONDADA (≠ joia angular).
+   Metal Slug: corpo por fileira (gargalo→bojo→base) com luz vinda de cima — topo gold[3] (luz),
+   corpo gold[2] (meio), base gold[1]→gold[0] (sombra) e contato com o piso mudando de matiz
+   (wood[0]); contorno gold[0] de 1px; vincos do tecido = colunas gold[0]. */
 function drawBagArt(x,L,t){
   const topY=L-16;
-  R(x-8,topY+6,16,10,MAT.gold[1]);R(x-9,topY+9,18,5,MAT.gold[1]);R(x-8,topY+6,16,2,MAT.gold[2]); // corpo (volume)
-  R(x-8,topY+14,16,2,MAT.gold[0]);                                                                     // sombra da base
-  R(x-5,topY+7,1,9,MAT.gold[0]);R(x+4,topY+7,1,9,MAT.gold[0]);                                              // vincos do tecido
-  R(x-3,topY+2,6,5,MAT.gold[2]);R(x-4,topY+4,8,2,MAT.wood[2]);R(x-2,topY,4,3,MAT.wood[3]);                    // pescoço + amarração + nó
+  R(x-2,topY,4,2,MAT.wood[3]);R(x-2,topY,2,1,MAT.wood[4]);               // nó (luz no topo)
+  R(x-4,topY+3,8,2,MAT.wood[2]);R(x-4,topY+3,8,1,MAT.wood[3]);           // amarração (faixa, luz no topo)
+  /* [y, largura, tom] por fileira — gargalo estreito → bojo largo → base assentada no piso. */
+  const rows=[[topY+5,6,MAT.gold[0]],[topY+6,12,MAT.gold[3]],[topY+7,16,MAT.gold[3]],[topY+8,18,MAT.gold[2]],
+              [topY+9,18,MAT.gold[2]],[topY+10,18,MAT.gold[2]],[topY+11,16,MAT.gold[1]],[topY+12,16,MAT.gold[1]],
+              [topY+13,16,MAT.gold[1]],[topY+14,16,MAT.gold[0]],[L-1,14,MAT.wood[0]]];
+  for(const [y,w,c] of rows){R(x-Math.floor(w/2)-1,y,w+2,1,MAT.gold[0]);R(x-Math.floor(w/2),y,w,1,c);} // contorno + corpo
+  R(x-5,topY+7,1,7,MAT.gold[0]);R(x+4,topY+7,1,7,MAT.gold[0]);                                              // vincos do tecido
   const tw=Math.sin(t*3)*0.5+0.5;ctx.fillStyle=`rgba(255,247,192,${(0.25+0.5*tw).toFixed(3)})`;                 // brilho discreto
   ctx.fillRect(x+5,topY+3,2,2);ctx.fillRect(x+6,topY+2,1,1);
 }
-/* JOIA: facetas, reflexos, brilho animado; silhueta ANGULAR (diamante) ≠ saco. Paleta petrol (fria) ≠ saco (quente). */
+/* JOIA: facetas, reflexos, brilho animado; silhueta ANGULAR (diamante) ≠ saco. Paleta petrol (fria) ≠ saco (quente).
+   Metal Slug: cada faceta com tom próprio conforme a orientação (luz vinda do topo-esquerdo): coroa esq.
+   petrol[5] (luz), coroa dir. petrol[3] (meio), pavimento esq. petrol[1] / dir. petrol[0] (sombra). */
 function drawJewelArt(x,L,t){
   const cy=L-11,tw=Math.sin(t*4)*0.5+0.5;
   ctx.fillStyle=MAT.petrol[2];ctx.beginPath();                                                                  // corpo (brilho + pavimento)
   ctx.moveTo(x-8,cy-2);ctx.lineTo(x-4,cy-9);ctx.lineTo(x+4,cy-9);ctx.lineTo(x+8,cy-2);ctx.lineTo(x,cy+9);ctx.closePath();ctx.fill();
-  ctx.fillStyle=MAT.petrol[4];ctx.beginPath();ctx.moveTo(x-4,cy-9);ctx.lineTo(x,cy-2);ctx.lineTo(x-8,cy-2);ctx.closePath();ctx.fill(); // faceta coroa esq.
-  ctx.beginPath();ctx.moveTo(x+4,cy-9);ctx.lineTo(x,cy-2);ctx.lineTo(x+8,cy-2);ctx.closePath();ctx.fill();          // faceta coroa dir.
-  ctx.fillStyle=MAT.petrol[1];ctx.beginPath();ctx.moveTo(x-8,cy-2);ctx.lineTo(x,cy+9);ctx.lineTo(x,cy-2);ctx.closePath();ctx.fill(); // faceta pavimento
-  ctx.fillStyle=MAT.ivory[2];R(x-4,cy-9,8,2);                                                                             // mesa (topo) reflexivo
+  ctx.fillStyle=MAT.petrol[5];ctx.beginPath();ctx.moveTo(x-4,cy-9);ctx.lineTo(x,cy-2);ctx.lineTo(x-8,cy-2);ctx.closePath();ctx.fill(); // faceta coroa esq. (LUZ)
+  ctx.fillStyle=MAT.petrol[3];ctx.beginPath();ctx.moveTo(x+4,cy-9);ctx.lineTo(x,cy-2);ctx.lineTo(x+8,cy-2);ctx.closePath();ctx.fill(); // faceta coroa dir. (meio)
+  ctx.fillStyle=MAT.petrol[1];ctx.beginPath();ctx.moveTo(x-8,cy-2);ctx.lineTo(x,cy+9);ctx.lineTo(x,cy-2);ctx.closePath();ctx.fill(); // faceta pavimento esq. (sombra)
+  ctx.fillStyle=MAT.petrol[0];ctx.beginPath();ctx.moveTo(x+8,cy-2);ctx.lineTo(x,cy+9);ctx.lineTo(x,cy-2);ctx.closePath();ctx.fill(); // faceta pavimento dir. (sombra profunda)
+  ctx.fillStyle=MAT.ivory[3];R(x-4,cy-9,8,2);                                                                             // mesa (topo) reflexivo
   ctx.strokeStyle=MAT.petrol[0];ctx.lineWidth=1;ctx.beginPath();                                                              // contorno
   ctx.moveTo(x-8,cy-2);ctx.lineTo(x-4,cy-9);ctx.lineTo(x+4,cy-9);ctx.lineTo(x+8,cy-2);ctx.lineTo(x,cy+9);ctx.closePath();ctx.stroke();
   ctx.fillStyle=`rgba(255,255,255,${(0.4+0.6*tw).toFixed(3)})`;ctx.fillRect(x-3,cy-7,2,2);                                        // brilho animado
   ctx.fillRect(x-5,cy-6,1,1);ctx.fillRect(x-1,cy-8,1,1);
 }
 /* ---- HELICÓPTERO (§11.4/§8): cabine, vidro, fuselagem, rotor principal+cauda, trem de pouso, porta, sombra ----
-   Estados (heliState) mudam posição (hy em draw()) e porta (aberta em BOARDING). Rotores giram via artT. */
+   Estados (heliState) mudam posição (hy em draw()) e porta (aberta em BOARDING). Rotores giram via artT.
+   Metal Slug: boom com sombra na base, faixa de acento luz/sombra, brilho quente discreto no topo iluminado. */
 function drawHeliArt(hx,hy,state){
   const RL=line(ROOF),hAbove=Math.max(0,RL-hy);
   const sw=Math.max(12,44-hAbove*0.35),so=Math.max(0.10,0.35-hAbove*0.004);            // sombra no telhado ∝ altura
   ctx.fillStyle=`rgba(0,0,0,${so.toFixed(3)})`;ctx.beginPath();ctx.ellipse(hx,RL-1,sw/2,3,0,0,Math.PI*2);ctx.fill();
-  R(hx-40,hy+6,20,4,MAT.navy[1]);R(hx-40,hy+6,20,1,MAT.navy[3]);                       // boom de cauda
+  R(hx-40,hy+6,20,4,MAT.navy[1]);R(hx-40,hy+6,20,1,MAT.navy[3]);R(hx-40,hy+9,20,1,MAT.navy[0]); // boom de cauda (luz/sombra)
   const tr=Math.sin(artT*40);ctx.strokeStyle=MAT.metal[3];ctx.lineWidth=2;                // rotor de cauda (girando)
   ctx.beginPath();ctx.moveTo(hx-40,hy+2-tr*6);ctx.lineTo(hx-40,hy+10+tr*6);ctx.stroke();
   R(hx-40,hy+4,2,10,MAT.metal[2]);                                                          // aleta de cauda
   R(hx-22,hy,44,16,MAT.navy[1]);R(hx-22,hy,44,3,MAT.navy[3]);R(hx-22,hy+13,44,3,MAT.navy[0]); // fuselagem
+  R(hx-20,hy,10,1,MAT.gold[4]);                                                                     // brilho quente no topo iluminado
   R(hx+18,hy+2,5,12,MAT.navy[2]);R(hx+21,hy+4,2,8,MAT.navy[3]);                                // nariz arredondado
-  R(hx-22,hy+8,44,2,MAT.accent[2]);                                                                    // faixa de acento
+  R(hx-22,hy+8,44,1,MAT.accent[3]);R(hx-22,hy+9,44,1,MAT.accent[2]);                    // faixa de acento (luz/sombra)
   R(hx+6,hy+3,13,8,MAT.petrol[4]);R(hx+6,hy+3,13,2,MAT.ivory[2]);                                          // vidro/cabine
   if(state==='BOARDING'){R(hx-15,hy+4,11,12,MAT.petrol[0]);R(hx-15,hy+4,11,1,MAT.metal[3]);R(hx-4,hy+4,3,12,MAT.navy[2]);} // porta aberta (embarque)
   else{R(hx-15,hy+4,11,12,MAT.navy[2]);R(hx-15,hy+4,11,1,MAT.navy[3]);R(hx-7,hy+9,2,2,MAT.metal[3]);}          // porta fechada
@@ -2574,7 +2606,7 @@ function drawStairRun(x0,y0,x1,y1,sg,s){
   const N=10,phase=(artT*0.6)%1;
   for(let j=0;j<N;j++){
     const t=((j/N+phase)%1),tx=lerp(x0,x1,t),ty=lerp(y0,y1,t);
-    R(tx-6,ty-2,12,2,MAT.metal[3]);                                        // face do degrau (luz)
+    R(tx-6,ty-2,12,1,MAT.metal[4]);R(tx-6,ty-1,12,1,MAT.metal[3]);          // face do degrau (luz no topo)
     R(tx-6,ty,12,1,MAT.metal[0]);                                                          // risco (sombra)
     for(let i=-5;i<6;i+=3)R(tx+i,ty-2,1,1,MAT.metal[1]);                                   // estrias
   }
