@@ -1,6 +1,6 @@
 # Keystone Kapers — SPEC de evolução 16-bit
 
-**Versão:** 1.0 · **Data:** 09/12/2026  
+**Versão:** 1.1 · **Data:** 17/12/2026  
 **Código-base:** `kk.html` (HTML/CSS/JavaScript, Canvas 2D, arquivo único)  
 **Status:** requisitos para implementação; código original não alterado.
 
@@ -26,6 +26,8 @@ Prioridades: corrigir regras e navegação, garantir obstáculos superáveis, me
 | `draw()` (L505–554) | Minimapa sem escadas, elevador apenas como trilho, HUD sem segundos numéricos | Mapa sincronizado, indicação da cabine e HUD legível |
 | `SPR`, `drawChar()`, `drawFloorBG()` (L283–504) | Sprites simples, duas poses, personagens sem inversão visual, cenário repetitivo | Pixel art 16-bit procedural com animações e profundidade |
 | `loop()` (L558–574) | Elevador atualiza até durante pausa; transições podem continuar no mesmo frame | Atualização atômica, pausa integral e eventos terminais únicos |
+
+> **Nota (17/12/2026):** a linha `startLevel()` acima registra o diagnóstico histórico de 09/12 — a regra de tempo vigente está em §3.1 (60 s por tentativa).
 
 ## 2. Contrato de jogo e cenário
 

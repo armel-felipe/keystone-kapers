@@ -70,7 +70,7 @@ Os testes dirigem o jogo por hooks determinísticos (`window.KK.test`: seed, fre
 | `tests/gp-probe.js` | Sondagem do gamepad real (fases na tela) — diagnóstico de layouts fora do padrão |
 | `CHANGELOG.md` | Histórico de versões + convenção de versionamento (semver + tags anotadas) |
 | `docs/habilitacao-gamepad.md` | Como o jogo habilita qualquer controle (portão do navegador, calibração, persistência, troubleshooting) |
-| `roadmap.md` | Melhorias pós-entrega (joystick, tuning do elevador, calibração, curva do ladrão) |
+| `roadmap.md` | Melhorias pós-entrega (joystick, tuning do elevador, calibração, curva do ladrão, score persistente) |
 | `docs/` | Specs de design, planos, relatório de alterações + screenshots antes/depois |
 
 ## Notas técnicas

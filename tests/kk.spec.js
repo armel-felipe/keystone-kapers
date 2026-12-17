@@ -162,7 +162,8 @@ test('T04: biplano em pé perde vida (PLANE_FATAL), agachado passa, modo não le
   });
   expect(c.lives).toBe(4); expect(Math.round(c.t)).toBe(51); // 60 − 9
   // D) Revisão do dono (2026-12-17): o biplano PATRULHA — rota linear em TODOS os pisos, rebate nas
-  //    extremidades do prédio e retorna; NÃO persegue o policial. Velocidade >180 mantida; agachado passa.
+  //    extremidades do prédio e retorna; NÃO persegue o policial. Velocidade >180 mantida.
+  //    (A cobertura real de "agachado passa sob o avião" é o cenário B — avião sobreposto ao policial agachado.)
   const d = await page.evaluate(() => {
     const T = window.KK.test;
     T.reset(); T.seed(5); T.setLives(4); T.setTime(60); T.freeze(true);
@@ -185,7 +186,7 @@ test('T04: biplano em pé perde vida (PLANE_FATAL), agachado passa, modo não le
   expect(d.x1).toBeGreaterThan(d.x0);     // patrulha: move para a direita (afastando do policial em 300), NÃO persegue
   expect(d.x1).toBeCloseTo(d.x0 + d.speed0 * 0.48, 0); // movimento linear: ≈ speed×0,48 s
   expect(d.dir1).toBe(1);                 // não inverte direção para o policial (não persegue)
-  expect(d.livesAfter).toBe(4);            // agachado passa sob o biplano (base 34 > 22)
+  expect(d.livesAfter).toBe(4);            // sanity: nenhuma perda neste cenário (avião se afasta do policial); "agachado passa" de fato = cenário B
   expect(d.dir2).toBe(-1);                 // bate na extremidade direita (BX1-24=1856) e inverte
   expect(d.x2).toBeLessThan(1850);         // retorna: deslocamento líquido para a esquerda após o rebote
 });
