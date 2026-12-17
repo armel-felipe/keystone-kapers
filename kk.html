@@ -14,16 +14,20 @@
   :root{--m-navy0:#0c0620;--m-navy1:#0a0f30;--m-navy3:#2244cc;--m-petrol1:#0e1a24;--m-petrol4:#3d7183;
         --m-metal2:#181818;--m-metal4:#999999;--m-ivory2:#b8b8c8;--m-gold2:#b08010;--m-gold3:#f0c020;
         --m-accent1:#5c0f1a;--m-accent2:#881122}
+  /* Tarefa 6 (C1/C2/C3): título compacto para CABER em 640×480 sem rolagem (h1 44→34px, p 15→13px/1.35,
+     blink 20→16px, margens reduzidas) — todo o conteúdo, inclusive o rodapé .ver, dentro da dobra.
+     Anel decorativo visível: metal[4] (cinza) + petrol[4] (teal) — os índices antigos (metal2/navy1)
+     eram quase pretos sobre o fundo navy0 (C1: anel invisível). #000 interno = padrão de sombra já usado. */
   #title{position:fixed;inset:0;background:var(--m-navy0);color:var(--m-ivory2);font-family:'Courier New',monospace;
          letter-spacing:.5px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:5;
          background-image:repeating-linear-gradient(0deg,rgba(26,50,66,.35) 0 2px,transparent 2px 4px); /* scanlines sutis */
-         box-shadow:inset 0 0 0 4px var(--m-metal2),inset 0 0 0 8px var(--m-navy1),inset 0 0 0 10px #000}
-  #title h1{color:var(--m-gold3);font-size:44px;letter-spacing:6px;margin:0 0 6px;
+         box-shadow:inset 0 0 0 4px var(--m-metal4),inset 0 0 0 8px var(--m-petrol4),inset 0 0 0 10px #000}
+  #title h1{color:var(--m-gold3);font-size:34px;letter-spacing:6px;margin:0 0 4px;
             text-shadow:3px 3px 0 var(--m-accent1),6px 6px 0 #000}
-  #title .sub{color:var(--m-petrol4);font-size:14px;letter-spacing:3px;margin:0 0 14px}
-  #title p{font-size:15px;margin:5px;max-width:780px;line-height:1.45}
+  #title .sub{color:var(--m-petrol4);font-size:13px;letter-spacing:3px;margin:0 0 8px}
+  #title p{font-size:13px;margin:3px;max-width:780px;line-height:1.35}
   #title p b{color:var(--m-gold2)}
-  #title .blink{animation:b 1s infinite;color:var(--m-gold2);font-size:20px;letter-spacing:2px;margin-top:14px;
+  #title .blink{animation:b 1s infinite;color:var(--m-gold2);font-size:16px;letter-spacing:2px;margin-top:8px;
                 text-shadow:2px 2px 0 #000}
   @keyframes b{50%{opacity:0}}
   #msg{position:fixed;top:34%;left:0;right:0;text-align:center;color:#ff0;font-family:'Courier New',monospace;
@@ -32,13 +36,14 @@
   #calo{position:fixed;inset:0;background:var(--m-navy0);color:var(--m-ivory2);font-family:'Courier New',monospace;
         letter-spacing:.5px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:6;
         background-image:repeating-linear-gradient(0deg,rgba(26,50,66,.35) 0 2px,transparent 2px 4px);
-        box-shadow:inset 0 0 0 4px var(--m-metal2),inset 0 0 0 8px var(--m-navy1),inset 0 0 0 10px #000}
+        box-shadow:inset 0 0 0 4px var(--m-metal4),inset 0 0 0 8px var(--m-petrol4),inset 0 0 0 10px #000} /* anel visível (Tarefa 6, C1) */
   #calo h2{color:var(--m-gold3);font-size:40px;letter-spacing:4px;margin:0 0 10px;
            text-shadow:3px 3px 0 var(--m-accent1),6px 6px 0 #000}
   #calo .prog{color:var(--m-petrol4);font-size:14px;letter-spacing:3px;margin:0 0 18px}
   #calo .det{color:var(--m-gold2);font-size:16px;min-height:22px;margin:0 0 18px;letter-spacing:1px}
   #calo .hint{color:var(--m-metal4);font-size:13px;letter-spacing:2px;margin-top:8px}
-  #title .ver{color:var(--m-metal2);font-size:11px;letter-spacing:2px;margin-top:16px}
+  /* C3: rodapé de versão legível (metal2 era quase preto sobre navy0) — metal4 = cinza MAT.metal[4]. */
+  #title .ver{color:var(--m-metal4);font-size:11px;letter-spacing:2px;margin-top:8px}
 </style>
 </head>
 <body>
@@ -2804,8 +2809,10 @@ const MAP_STAIR_SLANT=Math.round(14*W/WORLD_W);      // espelha o zigzag ±14px 
 const mmX=x=>x*W/WORLD_W;                                                  // mundo x → minimapa x
 const myFloor=f=>H-MAPH+MAP_LEGEND_H+MAP_FLOOR_STEP/2+(IN-f)*MAP_FLOOR_STEP; // piso → y da faixa
 const myWorld=y=>H-MAPH+MAP_LEGEND_H+MAP_FLOOR_STEP/2+(y-line(IN))/BH*MAP_FLOOR_STEP; // y contínuo → minimapa y
-/* Legenda curta pt-BR: cada entidade tem FORMA própria (spec §5: não depender só de cor). */
-const MM_LEGEND=[['POLICIAL','#48f','square'],['LADRÃO','#f44','circle'],['HELI','#fff','triangle'],['CABINE','#3cf','hollow']];
+/* Legenda curta pt-BR: cada entidade tem FORMA própria (spec §5: não depender só de cor).
+   Tarefa 6 (art-overhaul): swatches migrados para as rampas MAT (sem hex avulso) — mesma cor dos
+   marcadores correspondentes (a legenda continua casando com o desenho). */
+const MM_LEGEND=[['POLICIAL',MAT.navy[4],'square'],['LADRÃO',MAT.accent[4],'circle'],['HELI',MAT.ivory[4],'triangle'],['CABINE',MAT.petrol[6],'hollow']];
 /* Formas dos marcadores — MESMA fonte para marcadores e swatches da legenda (forma ≠ cor). */
 function mmShape(shape,x,y,col){
   if(shape==='square')R(x-3,y-3,6,6,col);
@@ -2828,35 +2835,45 @@ function drawMinimapLegend(top){
   let x=8;
   for(const [label,col,shape] of MM_LEGEND){
     mmShape(shape,x+3,top+MAP_LEGEND_H/2,col);
-    ctx.fillStyle='#fff';ctx.fillText(label,x+10,top+MAP_LEGEND_H/2);
+    ctx.fillStyle=MAT.ivory[4];ctx.fillText(label,x+10,top+MAP_LEGEND_H/2); // Tarefa 6: texto da legenda via MAT (era #fff)
     x+=10+ctx.measureText(label).width+18;
   }
   ctx.restore();
 }
+/* Tarefa 6 (art-overhaul): o minimapa passa a consumir as rampas de MAT — nada de hex avulso
+   (constraint global: MAT é a fonte única da paleta). Mapeamento hex→MAT (papéis semânticos
+   preservados): fundo do strip #111→metal[0]; faixa de piso #2f7f2f→petrol[4]; faixa do telhado
+   #8a8a8a→metal[4]; textura das faixas #3a9a3a/#aaa→petrol[5]/metal[5] (um tom acima da faixa);
+   diagonal das escadas #ee8→gold[4]; trilho do elevador #ee4→gold[3] (mesma família, mais
+   saturado — relação preservada); cabine #3cf→petrol[6]; policial #48f→navy[4]; ladrão #f44→
+   accent[4]; héli #fff→ivory[4]. Desvios de matiz (ruling T6): MAT não tem família verde nem
+   ciano — a faixa de piso usa petrol[4] (teal dessaturado) e a cabine petrol[6] (seafoam pálido;
+   petrol é a família "ciano" do projeto, cf. comentário do PAL: t/c/C↔petrol-ciano). */
 function drawMinimap(){
   const top=H-MAPH;
-  R(0,top,W,MAPH,'#111');
+  R(0,top,W,MAPH,MAT.metal[0]);
   drawMinimapLegend(top);
   // 5 faixas de piso: telhado no topo, piso 0 na base (mesma ordem do cenário)
   for(let f=0;f<=IN;f++){
     const y=myFloor(f);
-    R(0,y-MAP_BAND_HALF,W,MAP_BAND_HALF*2,f===IN?'#8a8a8a':'#2f7f2f');
-    ctx.fillStyle=f===IN?'#aaa':'#3a9a3a';
+    R(0,y-MAP_BAND_HALF,W,MAP_BAND_HALF*2,f===IN?MAT.metal[4]:MAT.petrol[4]);
+    ctx.fillStyle=f===IN?MAT.metal[5]:MAT.petrol[5];
     for(let x=4;x<W;x+=16)ctx.fillRect(x,y-2,7,4); // textura da faixa
   }
   // 4 diagonais das escadas — ANTES dos marcadores (spec §5); fonte única: `stairs`
-  for(const s of stairs){const d=mmStairDiag(s);mmDiagLine(d.x1,d.y1,d.x2,d.y2,'#ee8');}
+  for(const s of stairs){const d=mmStairDiag(s);mmDiagLine(d.x1,d.y1,d.x2,d.y2,MAT.gold[4]);}
   // trilho do elevador: vertical, entre os pisos internos (cabine não alcança cobertura — spec §6)
-  R(mmX(ELEV_X)-1,myFloor(IN-1)-MAP_BAND_HALF,3,myFloor(0)-myFloor(IN-1)+MAP_BAND_HALF*2,'#ee4');
+  R(mmX(ELEV_X)-1,myFloor(IN-1)-MAP_BAND_HALF,3,myFloor(0)-myFloor(IN-1)+MAP_BAND_HALF*2,MAT.gold[3]);
   // janela da câmera (viewport horizontal do cenário; antes dos marcadores, para ficarem por cima)
+  // overlay rgba branco = véu de alpha (efeito, não cor de paleta — padrão já sancionado nas Tasks 4/6.3)
   ctx.fillStyle='rgba(255,255,255,.25)';
   ctx.fillRect(Math.round(mmX(camX)),top+MAP_LEGEND_H,Math.round(W*W/WORLD_W),MAPH-MAP_LEGEND_H);
   // cabine: posição vertical CONTÍNUA (elev.y), forma vazada (≠ cor); apenas leitura (máquina de estados é Task 3.1)
-  mmShape('hollow',mmX(ELEV_X),myWorld(elev.y),'#3cf');
+  mmShape('hollow',mmX(ELEV_X),myWorld(elev.y),MAT.petrol[6]);
   // marcadores (sempre por cima): em trânsito usam py/elev.y contínuos — interpolam, não saltam
-  if(thiefVisible)mmShape('circle',mmX(thief.x),myWorld(thief.py),'#f44');
-  mmShape('square',mmX(player.x),myWorld(player.py),'#48f');
-  if(heliActive)mmShape('triangle',mmX(heliX),myFloor(ROOF),'#fff');
+  if(thiefVisible)mmShape('circle',mmX(thief.x),myWorld(thief.py),MAT.accent[4]);
+  mmShape('square',mmX(player.x),myWorld(player.py),MAT.navy[4]);
+  if(heliActive)mmShape('triangle',mmX(heliX),myFloor(ROOF),MAT.ivory[4]);
 }
 /* ============ HUD 16-BIT (Tarefa 6.5 — SPEC §11.5) ============
    Elementos: vidas (policial ATIVO a cores vs reservas em cinza), fase, pontuação, relógio

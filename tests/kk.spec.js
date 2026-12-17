@@ -768,13 +768,19 @@ test('T2.3f: pixels do canvas confirmam faixas, diagonal, marcadores e cabine de
     T.freeze(false);
     return out;
   });
-  expect(r.officer).toEqual([68,136,255]);   // #48f
-  expect(r.thief).toEqual([255,68,68]);      // #f44
-  expect(r.band).toEqual([47,127,47]);       // #2f7f2f
-  expect(r.roofBand).toEqual([138,138,138]);// #8a8a8a
-  expect(r.diag).toEqual([238,238,136]);     // #ee8 (mesma família das escadas do cenário)
-  expect(r.cabinBorder).toEqual([51,204,255]);// #3cf
-  expect(r.stripBg).toEqual([17,17,17]);     // #111 fundo do minimapa
+  /* Tarefa 6 (art-overhaul): T2.3f ATUALIZADO (não removido) — o minimapa migrou dos hex
+     avulsos para as rampas MAT (constraint: MAT é a fonte única da paleta). Os 7 RGBs abaixo
+     foram LIDOS do jogo em execução (probe .superpowers/.../probe-t23f.js, mesmo cenário do
+     teste), não adivinhados. O teste continua provando que o desenho casa com a geometria
+     (coordenadas via minimapProbe). Desvios de matiz: MAT não tem família verde/ciano —
+     faixa de piso = petrol[4] (teal), cabine = petrol[6] (seafoam pálido). */
+  expect(r.officer).toEqual([68,119,238]);   // MAT.navy[4] #4477ee (policial)
+  expect(r.thief).toEqual([255,85,102]);     // MAT.accent[4] #ff5566 (ladrão)
+  expect(r.band).toEqual([61,113,131]);      // MAT.petrol[4] #3d7183 (faixa de piso)
+  expect(r.roofBand).toEqual([153,153,153]);// MAT.metal[4] #999999 (faixa do telhado)
+  expect(r.diag).toEqual([255,224,102]);     // MAT.gold[4] #ffe066 (diagonal das escadas)
+  expect(r.cabinBorder).toEqual([169,207,196]);// MAT.petrol[6] #a9cfc4 (borda vazada da cabine)
+  expect(r.stripBg).toEqual([10,8,18]);      // MAT.metal[0] #0a0812 fundo do minimapa
   expect(errors).toEqual([]);
 });
 
