@@ -7,6 +7,28 @@ Versionamento do projeto. Convenção (a partir de **v1.2.1**): **semver** `vMAJ
 Tags anteriores à convenção usam nomeação temática (`v1.0-16bit`, `v1.1-gamepad`, `v1.2-calo`) — mantidas
 como estão (tags publicadas não são recriadas).
 
+## [v1.4.0] — 2026-12-17
+
+**Alterado (overhaul completo da camada de arte estilo 32-bit — plano 2026-12-16-32bit-art, 7 tarefas;
+referência principal de detalhe/cores: Metal Slug):**
+- **MAT: 8 famílias × 7 tons** ordenados sombra→realce (0 = sombra/contorno com matiz frio desviado, 3 = tom
+  ÂNCORA, 6 = realce quente) — sombreamento luz/meio/sombra + dithering; fallbacks CSS `:root` sincronizados.
+- **Sprites policial e ladrão redesenhados:** contorno automático de silhueta, anatomia por estado (pose/idle/
+  crouch/jump/fall/climb/capture/impact), **run ×8 frames** (módulo `%6`→`%8` em ambos); saco do ladrão
+  re-indexado com volume luz/meio/sombra.
+- **Fundos enriquecidos:** frisos/cintas nas paredes, cones de luz suspensos + poças no piso, neon de vitrines +
+  etiquetas de preço; telhado com merlons, louvres/ventilador, grejas e luzes de perímetro do heliporto.
+- **Parallax 1 camada** (fator 0.5): skyline distante/lua/estrelas movidas para canvas offscreen `parCan`,
+  recortado à faixa de céu do telhado (construído 1×/fase, sem growth).
+- **Props casados com a hitbox lógica:** biplano == 40×14 exato (arte antiga excedia a caixa); carrinho/rádio/
+  bola dentro de `OB.*`; itens coerentes com a janela de coleta; sombreamento/contorno em todos os `draw*Art`.
+- **UI/HUD/minimapa migrados para MAT** (11 hex avulsos → índices de rampa; papéis semânticos preservados);
+  **T2.3f atualizado in place** (7 pins RGB lidos do jogo, validados nos dois sentidos); título compacto
+  (cabe em 640×480 sem rolagem) + anel decorativo restaurado.
+- Branding 16-bit mantido (título/docs): identidade 16-bit é decisão do dono — só o visual mudou para 32-bit-style.
+- Pack de screenshots coerente: `after-floor0..4`/`after-roof` re-capturados no estado final (pós-props/UI);
+  `after-title` com rodapé v1.4.0. Suíte **57/57**.
+
 ## [v1.3.0] — 2026-12-17
 
 **Alterado (overhaul de regras — plano 2026-12-16-32bit-gameplay, 7 tarefas):**
