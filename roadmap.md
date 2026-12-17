@@ -152,6 +152,13 @@ Agrupados por tema:
 
 ---
 
+## 6. Score persistente — 🔜 FUTURO (pedido do dono, 2026-12-16)
+
+**O que é:** high score entre sessões via `localStorage` — a ser implementado futuramente (pedido do
+dono, 2026-12-16). Fora do escopo das entregas atuais; registrado para não perder o pedido.
+
+---
+
 ## Como registrar novo trabalho
 
 - Cada item acima vira uma tarefa com critério de aceite mensurável ao ser iniciado.

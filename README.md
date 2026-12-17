@@ -40,9 +40,11 @@ são **mapeados pela calibração guiada** — funcionamento completo em
 
 ## Regras
 
-- **50 s** por tentativa (alerta ≤ 10 s). Obstáculo comum: **−9 s** + 0,75 s de invulnerabilidade.
-- **Biplano:** agache (↓) — em pé custa 1 vida (fatal por contato).
-- **Saco/joa:** +50 pts / +9 s (teto 50 s; orçamento de 4 por tentativa).
+- **60 s** por tentativa (alerta ≤ 10 s). Obstáculo comum: **−9 s** + 0,75 s de invulnerabilidade.
+- **Início:** o policial começa no canto **oposto à escada rolante** de cada fase.
+- **Biplano:** patrulha em rota linear, rebatendo nas extremidades do prédio — mais rápido que o policial. **Agache (↓)** para passar por baixo; em pé custa 1 vida (fatal por contato).
+- **Bolas:** avançam em direção ao policial no andar dele — **bola alta = agache (↓)**, **bola baixa = salte (espaço)**.
+- **Saco/joa:** +50 pts / +9 s (teto 60 s; orçamento de 4 por tentativa).
 - **4 vidas**; vida extra a cada 10.000 pts.
 - **Capture o ladrão** (contato no mesmo piso): 100×s nas fases 1–8 · 200×s nas 9–16 · 300×s nas 17+, em segundos restantes.
 - O ladrão planeja a fuga: escadas, descidas e até o elevador. Na **cobertura** chama o **helicóptero** — capture-o antes do embarque concluir ou perderá 1 vida.
@@ -51,7 +53,7 @@ são **mapeados pela calibração guiada** — funcionamento completo em
 
 ```sh
 npm install          # dependências de teste (Playwright)
-npx playwright test  # suíte completa: 55 testes
+npx playwright test  # suíte completa: 57 testes
 node tests/gp-probe.js  # ferramenta de diagnóstico de gamepad (layout real do controle conectado)
 ```
 
@@ -64,7 +66,7 @@ Os testes dirigem o jogo por hooks determinísticos (`window.KK.test`: seed, fre
 |---|---|
 | `kk.html` | O jogo: single-file, zero dependências (Canvas 2D + WebAudio, arte 16-bit procedural, UI pt-BR) |
 | `SPEC_Keystone_Kapers_16bit.md` | Spec autoritativa: regras, IA do ladrão, curva de dificuldade, testes T01–T24 |
-| `tests/` | Suíte Playwright (55 testes: T01–T24 jogo + TGP1–TGP7 gamepad + TGP9–TGP13 calibração/versionamento) |
+| `tests/` | Suíte Playwright (57 testes: T01–T24 jogo + TGP1–TGP7 gamepad + TGP9–TGP13 calibração/versionamento) |
 | `tests/gp-probe.js` | Sondagem do gamepad real (fases na tela) — diagnóstico de layouts fora do padrão |
 | `CHANGELOG.md` | Histórico de versões + convenção de versionamento (semver + tags anotadas) |
 | `docs/habilitacao-gamepad.md` | Como o jogo habilita qualquer controle (portão do navegador, calibração, persistência, troubleshooting) |
