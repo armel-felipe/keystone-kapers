@@ -118,7 +118,7 @@ test('T03: colisão com 8s → tempo 0, uma vida perdida, tentativa reinicia com
   });
   expect(r.lives1).toBe(3);               // exatamente uma vida perdida
   expect(Math.round(r.t1)).toBe(60);      // tentativa reinicia com 60 s
-  expect(r.px1).toBe(960);                // policial reposicionado no elevador (startLevel)
+  expect(r.px1).toBe(1870);               // startLevel: policial no canto oposto à escada do piso 0 (fase 1 ímpar: escada à esquerda → policial à direita, BX1-10)
   expect(r.lives2).toBe(3);               // sem perdas em cascata no tick seguinte
   expect(r.level).toBe(1);                 // fase preservada
 });
@@ -134,7 +134,7 @@ test('T04: biplano em pé perde vida (PLANE_FATAL), agachado passa, modo não le
     const s = T.state();
     return { lives:s.lives, t:s.timeLeft, level:s.level, px:s.player.x };
   });
-  expect(a.lives).toBe(3); expect(Math.round(a.t)).toBe(60); expect(a.level).toBe(1); expect(a.px).toBe(960);
+  expect(a.lives).toBe(3); expect(Math.round(a.t)).toBe(60); expect(a.level).toBe(1); expect(a.px).toBe(1870); // reset fatal na fase 1 (ímpar): policial no canto oposto à escada do piso 0 (BX1-10)
   // B) agachado → atravessa o biplano, nenhuma perda
   const b = await page.evaluate(() => {
     const T = window.KK.test;
@@ -161,6 +161,28 @@ test('T04: biplano em pé perde vida (PLANE_FATAL), agachado passa, modo não le
     return { lives:s.lives, t:s.timeLeft };
   });
   expect(c.lives).toBe(4); expect(Math.round(c.t)).toBe(51); // 60 − 9
+});
+
+test('T04b: policial inicia no canto oposto à escada rolante do piso 0 — ímpar à direita, par à esquerda; ladrão segue em ELEV_X (andar 1)', async ({page})=>{
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    const out={};
+    for(const lv of [1,2]){
+      T.reset(); T.freeze(true); T.setLevel(lv);
+      const s=T.state();
+      out[lv]={px:s.player.x, floor:s.player.floor, tx:s.thief.x, tf:s.thief.floor};
+    }
+    T.freeze(false);
+    return out;
+  });
+  // fase 1 (ímpar): escada do piso 0 à esquerda (RAMPS[0]=80) → policial no canto direito (BX1-10=1870)
+  expect(r[1].px).toBe(1870); expect(r[1].floor).toBe(0);
+  // fase 2 (par): escada do piso 0 à direita (RAMPS[1]=1840) → policial no canto esquerdo (BX0+10=50)
+  expect(r[2].px).toBe(50); expect(r[2].floor).toBe(0);
+  // ladrão inalterado por esta tarefa: ELEV_X=960 no andar 1 (SPEC §2)
+  expect(r[1].tx).toBe(960); expect(r[1].tf).toBe(1);
+  expect(r[2].tx).toBe(960); expect(r[2].tf).toBe(1);
 });
 
 /* ============ Tarefa 1.3: resolveAttempt — evento terminal único + transições ============ */

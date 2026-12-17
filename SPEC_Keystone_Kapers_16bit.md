@@ -31,7 +31,7 @@ Prioridades: corrigir regras e navegação, garantir obstáculos superáveis, me
 
 - Quatro pisos internos (índices 0–3, exibidos como 1º–4º andar) e cobertura (índice 4).
 - Mundo horizontal existente: 1.920 unidades; viewport lógico inicial 640 × 480; altura entre pisos 76. Preservar proporções de jogabilidade, ainda que a resolução interna de renderização seja ampliada.
-- Policial começa no primeiro piso e ladrão no segundo; manter posições iniciais atuais como ponto de partida, ajustando se testes revelarem captura trivial ou partida injusta.
+- Policial começa no primeiro piso (índice 0), no canto OPOSTO à escada rolante do piso 0: fase ímpar tem a escada à esquerda → policial inicia à direita; fase par à direita → policial inicia à esquerda. Ladrão começa no segundo piso (índice 1), no elevador central. Ajustar as posições iniciais se testes revelarem captura trivial ou partida injusta.
 - Uma conexão de escada entre cada par de pisos adjacentes, quatro conexões no total. Fase ímpar: E/D/E/D; fase par: D/E/D/E. A alternância é intencional e ocorre somente ao avançar de fase.
 - Elevador central serve exclusivamente os quatro pisos internos. Cobertura só acessível pela última escada.
 - Câmera acompanha policial; minimapa mostra todo o mundo. Nenhum elemento visual decorativo cria colisão sem indicação explícita.

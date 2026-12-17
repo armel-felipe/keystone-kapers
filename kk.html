@@ -957,7 +957,12 @@ function startLevel(){
   clearObstacles();
   resetItemBudget(); // orçamento de itens por tentativa (SPEC §4.1): máx 4 gerados, não repõe por coleta
   invulnT=0;contactIds.clear();blinkT=0; // estado transitório de colisão (SPEC §3.2/§12)
-  player.x=ELEV_X;player.floor=0;player.py=line(0);player.vy=0;player.grounded=true;player.mode='walk';
+  /* Policial começa no canto OPOSTO à escada rolante do piso 0 (SPEC §2): fase ímpar tem a escada
+     do piso 0 à esquerda (RAMPS[0]=80) → policial à direita (BX1-10); fase par à direita
+     (RAMPS[1]=1840) → policial à esquerda (BX0+10). Ladrão segue em ELEV_X no andar 1.
+     upConn(0) lê o `stairs` reconstruído no topo desta função. */
+  const c0=upConn(0);
+  player.x=(c0&&c0.side==='left')?BX1-10:BX0+10;player.floor=0;player.py=line(0);player.vy=0;player.grounded=true;player.mode='walk';
   /* Elevador autônomo (SPEC §6.1): estado inicial por tentativa — piso 0, portas abertas, direção
      subida; passageiros zerados (o policial volta a pé; ninguém fica órfão no roster). */
   elev.y=line(0);elev.stop=0;elev.dir=1;elev.phase='OPEN';elev.t=0;elev.passengers.length=0;
