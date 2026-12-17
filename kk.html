@@ -74,7 +74,7 @@ const CONFIG={
   THIEF_SPEED0:102, THIEF_SPEED_MAX:170,
   ROOF_RETURNABLE:false, // SPEC §5 (T2.2): telhado é compromisso — ↓ não desce do telhado. true = alternativa reversível (mesma regra no grafo).
   ELEV_SPEED:71.4, ELEV_OPEN:0.15, ELEV_HOLD:0.78, ELEV_CLOSE:0.15, // v1.1: tempo de subida/descida ×1.4 (100→71.4), porta aberta ×1.2 (0.65→0.78) — pedido do dono (roadmap #2)
-  AI_FRONT_PERCEPT:200, AI_REAR_PERCEPT:100, AI_EVAL:[0.15,0.30], AI_FLIP_CD:0.45,
+  AI_FRONT_PERCEPT:400, AI_REAR_PERCEPT:100, AI_EVAL:[0.15,0.30], AI_FLIP_CD:0.45,
   ITEM_BUDGET:4, ITEM_MAX_SIMUL:2, ITEM_INTERVAL:[5,8], ITEM_LIFE:8,
   CART_SPEED0:75, CART_SPEED_MAX:135,
   /* Helicóptero (Tarefa 4.2 — SPEC §8): tempos da sequência de resgate. A aproximação é a
@@ -524,7 +524,7 @@ function updatePlane(o,dt){
 /* ============ IA DO LADRÃO (Tarefa 4.1 — SPEC §7) ============ */
 /* Máquina de estados (§7.1): RUN_TO_STAIRS, EVADE, RUN_TO_ELEVATOR, WAIT_ELEVATOR, RIDE_ELEVATOR,
    ON_STAIRS, RUN_TO_HELI, BOARD_HELI. Cada estado tem alvo, condição de entrada e saída.
-   Percepção (§7.1): frontal 200u (mesmo piso, policial À FRENTE na direção de movimento, dx*dir>0,
+   Percepção (§7.1): frontal 400u (mesmo piso, policial À FRENTE na direção de movimento, dx*dir>0,
    linha de visão no corredor = mesmo piso — colunas são decorativas, sem colisão); traseira/perseguidor
    100u. Avaliar a cada AI_EVAL s; inversão voluntária com cooldown AI_FLIP_CD (exceto risco imediato de
    captura). NÃO inverte por policial em OUTRO piso sem previsão de chegada — 4.1 é conservador: ignora

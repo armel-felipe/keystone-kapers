@@ -1030,7 +1030,7 @@ test('T14: policial não bloqueia rota ⇒ ladrão prioriza escadas; elevador n�
     T.reset(); T.seed(13); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.setLevel(1);
     // Ladrão no piso 0 (x=200) perto da escada esquerda; policial LONGE (x=1500, piso 0) — fora da
-    // percepção frontal (200u) e traseira (100u). Sem ameaça ⇒ ladrão sobe as escadas; elevador nunca
+    // percepção frontal (400u) e traseira (100u). Sem ameaça ⇒ ladrão sobe as escadas; elevador nunca
     // autorizado; aiState nunca entra em estado de elevador.
     T.placeThief(200,0);
     T.placePlayer(1500,0);
@@ -1052,6 +1052,36 @@ test('T14: policial não bloqueia rota ⇒ ladrão prioriza escadas; elevador n�
   expect(r.sawAuth).toBe(false);                               // elevador NUNCA autorizado
   expect(r.sawElevState).toBe(false);                           // nunca entrou em estado de elevador
   expect(r.maxFloor).toBeGreaterThanOrEqual(1);                   // subiu as escadas (piso 0→1)
+  expect(errors).toEqual([]);
+});
+
+/* T13b: pin do limiar de percepção frontal (Tarefa 3 — 200→400). T13/T14 não distinguem os dois
+   valores (T13: policial a 140u, dentro de ambos; T14: a 1300u, fora de ambos) — sem este teste,
+   reverter CONFIG.AI_FRONT_PERCEPT para 200 passaria despercebido pela suíte. */
+test('T13b: policial a 300u à frente (entre 200 e 400) ⇒ inversão voluntária — limiar frontal 400u', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(17); T.freeze(true); T.setTime(60); T.setLives(4);
+    T.clearObstaclesProbe(); T.setLevel(1);
+    // Policial a 300u À FRENTE (dx*dir>0): dentro da percepção frontal (400u), fora da antiga (200u).
+    // A posição usa a direção REAL do ladrão — independente da geometria da fase.
+    T.placeThief(940,0);
+    const dir=T.state().thief.dir;
+    T.placePlayer(940+300*dir,0);
+    let maxFlips=0;
+    for(let i=0;i<60;i++){ // 3 s: a primeira avaliação da IA (0,15–0,30 s) já deve inverter
+      T.step(0.05);
+      const s=T.state();
+      if(typeof s.thief.flips==='number')maxFlips=Math.max(maxFlips,s.thief.flips);
+    }
+    T.freeze(false);
+    return {maxFlips,dir};
+  });
+  expect(r.maxFlips).toBeGreaterThanOrEqual(1); // policial frontal a 300u detectado ⇒ inversão (RED se limiar=200)
   expect(errors).toEqual([]);
 });
 

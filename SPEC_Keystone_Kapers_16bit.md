@@ -129,7 +129,7 @@ Objetivo primário: chegar à cobertura e embarcar no helicóptero. Objetivo ime
 
 Usar máquina de estados: `RUN_TO_STAIRS`, `EVADE`, `RUN_TO_ELEVATOR`, `WAIT_ELEVATOR`, `RIDE_ELEVATOR`, `ON_STAIRS`, `RUN_TO_HELI`, `BOARD_HELI`. Cada estado possui alvo, condição de entrada, saída e timeout. Caminhar até uma conexão não significa embarcar nela automaticamente se a rota tiver sido cancelada.
 
-Percepção frontal inicial proposta: 200 unidades, mesmo piso, policial à frente na direção de movimento (`dx * dir > 0`), com linha de visão no corredor. Percepção de perseguidor atrás: 100 unidades. Avaliar a cada 0,15–0,30 s; exigir 0,45 s entre inversões voluntárias para evitar tremor, exceto risco imediato de captura. Não inverter por detectar o policial em outro piso sem uma previsão válida de chegada.
+Percepção frontal inicial proposta: 400 unidades, mesmo piso, policial à frente na direção de movimento (`dx * dir > 0`), com linha de visão no corredor. Percepção de perseguidor atrás: 100 unidades. Avaliar a cada 0,15–0,30 s; exigir 0,45 s entre inversões voluntárias para evitar tremor, exceto risco imediato de captura. Não inverter por detectar o policial em outro piso sem uma previsão válida de chegada.
 
 ### 7.2 Decisão de rota
 
