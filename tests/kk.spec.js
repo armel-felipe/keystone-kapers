@@ -1347,7 +1347,24 @@ test('T19: bola alta versus baixa → alta permite agachar em janela útil; baix
       T.freeze(false);
       return {crouchHit,standHit,minBase};
     }
-    return {low:lowBall(),high:highBall()};
+    // C) Bola avança ao policial ("como carrinhos", Task 5): uma bola nascendo AFASTANDO-SE do
+    //    policial reverte na zona de ativação (240 u) e fecha a distância — mesmo padrão do carrinho.
+    function chaseBall(){
+      T.reset(); T.seed(505); T.freeze(true); T.setTime(60); T.setLives(4);
+      T.clearObstaclesProbe(); T.placePlayer(PX,0);
+      T.spawnObstacleProbe('ball',0,PX+100,{high:false,dir:1}); // nasce 100 u à direita, afastando-se
+      let turned=false,minDist=1e9;
+      for(let i=0;i<60;i++){
+        const s=T.state(); const b=s.obstacles.find(o=>o.type==='ball');
+        if(!b)break;
+        minDist=Math.min(minDist,Math.abs(b.x-PX));
+        if(b.dir===-1)turned=true; // reverteu em direção ao policial (padrão do carrinho §9.2)
+        T.step(0.016);
+      }
+      T.freeze(false);
+      return {turned,minDist};
+    }
+    return {low:lowBall(),high:highBall(),chase:chaseBall()};
   });
   // Bola baixa: agachar colide (exige salto); saltar desvia
   expect(r.low.crouchHit).toBe(true);
@@ -1357,6 +1374,9 @@ test('T19: bola alta versus baixa → alta permite agachar em janela útil; baix
   expect(r.high.standHit).toBe(true);
   // A base da bola alta, na passagem, fica acima da hitbox agachada (22 u) — §9.3
   expect(r.high.minBase).toBeGreaterThan(22);
+  // A bola avança em direção ao policial ("como carrinhos", Task 5): nasce afastando-se, reverte e fecha a distância
+  expect(r.chase.turned).toBe(true);
+  expect(r.chase.minDist).toBeLessThan(100);
   expect(errors).toEqual([]);
 });
 

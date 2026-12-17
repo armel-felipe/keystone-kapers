@@ -180,6 +180,7 @@ A fórmula atual `L-8-abs(sin(t*5))*10` não oferece altura suficiente para agac
 - Bola baixa: raio lógico sugerido 9 u, altura do centro acima do piso entre 9 e 16 u; salto é o desvio principal.
 - Bola alta: centro entre 9 e 60 u, período inicial 1,35 s. Na passagem pelo jogador, o ponto inferior da bola deve ficar acima da hitbox agachada (22 u) e abaixo do topo em pé (44 u) durante uma janela útil. Ex.: centro a 40 u e raio 9 u → base a 31 u: agachado passa, em pé colide. Mostrar arco com antecedência; sincronizar fase de aproximação para garantir janela de agachamento, não apenas elevar aleatoriamente a bola.
 - Aumentar proporção de bolas altas progressivamente; em estágios avançados alternar bolas baixas e altas distinguíveis por trajetória e animação. Não exigir salto que extrapole teto físico do piso.
+- Decisão do dono (Task 5): a bola AVANÇA EM DIREÇÃO AO POLICIAL no mesmo piso, "como carrinho" — mesmo fluxo de aproximação da §9.2 (zona de ativação 240 u aponta ao policial; compromisso a 160 u trava a direção; policial afastou → reavalia). Variantes alta/baixa mantidas: bola alta → agachar passa; bola baixa → saltar é exigido. Arco (`pose.hc`), rebote nas extremidades e velocidade (70 u/s) inalterados.
 
 ### 9.4 Rádio e biplano
 
@@ -292,7 +293,7 @@ Ordem de simulação recomendada: ler input, atualizar relógio e infraestrutura
 | T16 | Capturar antes de concluir embarque | Pontua, avança fase, nenhuma perda de vida |
 | T17 | Embarque concluído | Exatamente uma perda de vida, sem captura posterior |
 | T18 | Carrinho aproxima-se em ambos os sentidos | Salto possível; sem reversão injusta junto ao personagem |
-| T19 | Bola alta versus baixa | Alta permite agachar em janela útil; baixa exige salto |
+| T19 | Bola alta versus baixa; bola avança ao policial | Alta permite agachar em janela útil; baixa exige salto; bola reverte e fecha a distância como carrinho |
 | T20 | Fase 30 | Velocidades limitadas (avião >180, teto 240), ondas superáveis, tempo inicial fixo |
 | T21 | Pausar durante elevador, salto e resgate | Nenhuma mudança de tempo, física, cabine ou animação de jogo |
 | T22 | Captura/perda de vida no mesmo frame de outra transição | Um único desfecho; nova tentativa não é processada no frame antigo |

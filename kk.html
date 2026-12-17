@@ -513,8 +513,21 @@ function updateCart(o,dt){
   if(o.state==='patrol'&&Math.abs(o.x-ELEV_X)<34&&Math.sign(ELEV_X-o.x)===o.dir)o.dir*=-1; // retorno junto ao elevador (só patrulha)
 }
 /* Bola de praia (§9.3): arco com altura configurável (hcMin..hcMax), fase previsível (o.t), rotação (spin)
-   e sombra no chão. A posição efetiva (pose.hc) é usada DESENHAR E COLIDIR (mesma geometria). */
+   e sombra no chão. A posição efetiva (pose.hc) é usada DESENHAR E COLIDIR (mesma geometria).
+   Decisão do dono (Task 5): a bola AVANÇA EM DIREÇÃO AO POLICIAL no mesmo piso, "como carrinho" —
+   mesmo fluxo de aproximação da §9.2: zona de ativação (CART_ACT 240 u) aponta ao policial; o
+   compromisso (CART_LOCK 160 u) trava a direção (não persegue as mudanças do policial durante o
+   salto); policial afastou → reavalia. Variantes alta/baixa INALTERADAS (alta: agachar passa;
+   baixa: saltar) — o arco (pose.hc) e o rebote nas extremidades também são mantidos. */
 function updateBall(o,dt){
+  const sameFloor=player.floor===o.floor;
+  const dist=sameFloor?Math.abs(o.x-player.x):Infinity;
+  if(sameFloor&&dist<OB.CART_ACT&&o.state!=='committed'){
+    o.dir=Math.sign(player.x-o.x)||o.dir||1;            // direção de aproximação ao policial (mesmo padrão do carrinho §9.2)
+    o.state=dist<OB.CART_LOCK?'committed':'approach';
+  }else if(o.state==='committed'&&dist>OB.CART_ACT){
+    o.state='patrol';                                    // policial afastou: reavalia (sem bloqueio permanente)
+  }
   o.x+=o.dir*o.speed*dt;
   if(o.x<BX0+14){o.x=BX0+14;o.dir=1;} if(o.x>BX1-14){o.x=BX1-14;o.dir=-1;}
   o.pose.hc=o.hcMin+(o.hcMax-o.hcMin)*Math.abs(Math.sin(Math.PI*o.t/o.period));
