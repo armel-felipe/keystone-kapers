@@ -1,6 +1,6 @@
 # Keystone Kapers — SPEC de evolução 16-bit
 
-**Versão:** 1.1 · **Data:** 17/12/2026  
+**Versão:** 1.2 · **Data:** 20/12/2026  
 **Código-base:** `kk.html` (HTML/CSS/JavaScript, Canvas 2D, arquivo único)  
 **Status:** requisitos para implementação; código original não alterado.
 
@@ -131,24 +131,25 @@ Objetivo primário: chegar à cobertura e embarcar no helicóptero. Objetivo ime
 
 Usar máquina de estados: `RUN_TO_STAIRS`, `EVADE`, `RUN_TO_ELEVATOR`, `WAIT_ELEVATOR`, `RIDE_ELEVATOR`, `ON_STAIRS`, `RUN_TO_HELI`, `BOARD_HELI`. Cada estado possui alvo, condição de entrada, saída e timeout. Caminhar até uma conexão não significa embarcar nela automaticamente se a rota tiver sido cancelada.
 
-Percepção frontal inicial proposta: 400 unidades, mesmo piso, policial à frente na direção de movimento (`dx * dir > 0`), com linha de visão no corredor. Percepção de perseguidor atrás: 100 unidades. Avaliar a cada 0,15–0,30 s; exigir 0,45 s entre inversões voluntárias para evitar tremor, exceto risco imediato de captura. Não inverter por detectar o policial em outro piso sem uma previsão válida de chegada.
+Percepção frontal (v1.4.2): 3200 unidades — excede a largura do mundo (1920), portanto vira **conceito** de "de frente" (mesmo piso, policial à frente na direção de movimento `dx * dir > 0`), não distância; linha de visão no corredor = mesmo piso (colunas decorativas, sem colisão). Percepção de perseguidor atrás: 100 unidades. Cada surpresa frontal inverte o sentido **e alterna o modo de estratégia** (META↔FUGA, §7.2), com cooldown de 0,45 s entre inversões voluntárias para evitar tremor, exceto risco imediato de captura. Avaliar a cada 0,15–0,30 s. Não inverter por detectar o policial em outro piso sem uma previsão válida de chegada.
 
 ### 7.2 Decisão de rota
 
-1. Priorizar escada ascendente e rota ao telhado quando livres.
+1. O **modo de estratégia** define a direção preferencial: META sobe ao telhado/helicóptero; FUGA desce aos pisos inferiores. Cada surpresa frontal (policial à frente, mesmo piso) **alterna o modo** (v1.4.2). Se a direção preferencial não tem conexão neste piso, cai na outra — o ladrão nunca desiste tendo escada (regra do dono).
 2. Se detectar policial à frente bloqueando o trajeto, inverter direção e selecionar uma rota alternativa. Se houver escada utilizável na nova extremidade, escolhê-la, podendo subir ou descer nos pisos internos.
-3. Se não houver escada utilizável na extremidade para a qual passou a correr **e** o policial bloquear a rota original, autorizar o elevador como alternativa. Esta é uma condição necessária, não autorização permanente.
+3. Se não houver escada utilizável na extremidade para a qual passou a correr **e** o policial bloquear a rota original, autorizar o elevador como alternativa. Esta é uma condição necessária, não autorização permanente. Igualmente (fix da oscilação, v1.4.2): quando a direção do modo fica **geometricamente esgotada** no piso (ex.: FUGA no térreo — não há para onde descer), o ladrão assume o modo oposto e autoriza o elevador, contornando o obstáculo em vez de oscilar entre dois pisos.
 4. Avaliar se a cabine pode ser alcançada sem cruzar o policial e se esperar é seguro. Escolher piso de saída acima ou abaixo, conforme distância ao policial, tempo de espera e possibilidade de retomar a fuga ao telhado. Não escolher cobertura como destino.
 5. Se esperar ficar perigoso, abandonar a intenção de embarcar e replanejar. Se já embarcado, respeitar portas e escolher saída segura; nunca teletransportar.
-6. Se não houver rota segura, correr para ganhar distância, reavaliar ao se aproximar de uma borda, e aceitar eventual captura. Não ficar indefinidamente contra a parede.
+6. **Encurralamento (regra do dono):** WAIT só quando não há **nenhuma** escada **e nem** elevador autorizado — "só pode ficar encurralado se não conseguir fugir nem pela escada nem pelo elevador". Com escada ou elevador disponíveis, o ladrão sempre tem rota; sem rota segura, correr para ganhar distância, reavaliar ao se aproximar de uma borda, e aceitar eventual captura. Não ficar indefinidamente contra a parede.
 
 Implementar o grafo com nós de entradas de escadas, elevador e heliporto. Custos: distância horizontal/velocidade, tempo de escada, espera prevista do elevador e penalidade por cruzar a região de ameaça. Para evitar IA perfeita, usar custo simples e determinístico, sem prever inputs futuros do jogador. Preservar policial mais rápido: 180 u/s; ladrão inicial 102 u/s, progressão até 165–170 u/s (valores a calibrar).
 
 **Cenários de aceite:**
-- Sem policial à frente: ladrão sobe pelas escadas, não usa elevador.
-- Policial intercepta rota: ladrão inverte sentido visivelmente e não oscila a cada frame.
+- Sem policial à frente: ladrão sobe pelas escadas (modo META), não usa elevador.
+- Policial intercepta rota (surpresa frontal): ladrão inverte sentido **e alterna o modo** (META↔FUGA) visivelmente, sem oscilar a cada frame.
 - Escada descendente existe no lado oposto: ladrão pode descer para escapar.
 - Sem escada no lado de fuga, rota original bloqueada e elevador seguro: ladrão pode embarcar, subir ou descer.
+- FUGA geometricamente esgotado no térreo (não há para onde descer): ladrão assume META e autoriza o elevador — sem oscilação f0↔f1 (v1.4.2).
 - Elevador ausente/porta fechada: ladrão espera ou replaneja; nunca entra antes da cabine chegar.
 - Policial atrás e escada ascendente livre: ladrão mantém fuga, sem inversões gratuitas.
 

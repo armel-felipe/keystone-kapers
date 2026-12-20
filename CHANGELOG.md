@@ -7,6 +7,32 @@ Versionamento do projeto. Convenção (a partir de **v1.2.1**): **semver** `vMAJ
 Tags anteriores à convenção usam nomeação temática (`v1.0-16bit`, `v1.1-gamepad`, `v1.2-calo`) — mantidas
 como estão (tags publicadas não são recriadas).
 
+## [v1.4.2] — 2026-12-20
+
+**Alterado (IA do ladrão — pedidos do dono via playtest; inclui o fix da escada rolante, playtestado como
+v1.4.1 e não publicado separadamente):**
+- **Percepção frontal: 400 → 3200 u** (`AI_FRONT_PERCEPT`): excede a largura do mundo (1920) ⇒ a percepção
+  frontal vira **conceito** de "de frente" (mesmo piso, `dx·dir>0`), não distância.
+- **Modos de estratégia META↔FUGA** (`thief.modo`): cada surpresa de frente (policial À FRENTE, mesmo piso)
+  **alterna o modo** — META sobe ao telhado/helicóptero; FUGA desce aos pisos inferiores. O modo define a
+  direção preferencial; sem conexão preferencial no piso, cai na outra (o ladrão **nunca desiste tendo
+  escada** — regra do dono).
+- **Encurralamento (regra do dono):** WAIT só quando **não há escada NEM elevador** ("só pode ficar
+  encurralado se não conseguir fugir nem pela escada nem pelo elevador"). Substitui a antiga regra de
+  encurralamento na extremidade (EVADE no canto).
+- **Fix da oscilação f0↔f1:** com o modo FUGA geometricamente esgotado no térreo (não há para onde descer),
+  o ladrão assume META e **autoriza o elevador** — atravessa o térreo, embarca e viaja até piso ≥2, contornando
+  o obstáculo. Desembarque não ocorre mais no próprio piso de embarque (`elevBoardFloor`). Probes: ladrão alcança
+  f3/f4 e escapa; sem loop rápido (maxFlips=1).
+- **Escada rolante (v1.4.1):** embarque da descida não salta mais 28 px (anchor no extremo correto da diagonal
+  desenhada); x da rampa segue a diagonal desenhada para ladrão e policial (descida estava espelhada — x sempre
+  crescente).
+- **SPEC §7.1/§7.2** atualizadas (percepção conceitual, modos, encurralamento).
+- Testes: **T2.2g** novo (descida da escada rolante refaz a subida — deslocamento líquido oposto); **T13b**
+  reescrito (percepção frontal 3200 = conceito); **T14** reescrito (documenta o novo comportamento: encrecado
+  no térreo ⇒ elevador); T2.3d parte 2 (policial em outro piso ⇒ trânsito vertical de verdade pela escada).
+  Suíte 57 → **58**.
+
 ## [v1.4.0] — 2026-12-17
 
 **Alterado (overhaul completo da camada de arte estilo 32-bit — plano 2026-12-16-32bit-art, 7 tarefas;

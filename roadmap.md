@@ -12,6 +12,7 @@ O ledger detalhado de minors deferred (mapa de recuperação) fica em
 - **v1.2.1** (2026-12-14): versionamento (CHANGELOG.md + convenção semver/tags anotadas) + versão visível na tela título (TGP13) + doc dedicada `docs/habilitacao-gamepad.md`; suíte 55/55 verde.
 - **v1.3.0** (2026-12-17): overhaul de regras — tempo 60 s, policial inicia no canto oposto à escada rolante, percepção frontal do ladrão 400, biplano patrulha (revisão do dono: não persegue), bolas avançam ao policial; suíte 57/57 verde.
 - **v1.4.0** (2026-12-17): overhaul completo da camada de arte estilo 32-bit (referência Metal Slug) — MAT 7 tons/família (sombreamento luz/meio/sombra + dithering), sprites policial/ladrão redesenhados (run×8, contorno, anatomia), fundos enriquecidos (vitrines/neon/luzes) + parallax 1 camada, props casados com hitbox, UI/HUD/minimapa migrados para MAT (T2.3f atualizado); branding 16-bit mantido; suíte 57/57 verde.
+- **v1.4.2** (2026-12-20): IA do ladrão — percepção frontal 3200 (conceito de "de frente"), modos META↔FUGA com toggle por surpresa de frente, encurralamento só sem escada E sem elevador (regra do dono), fix da oscilação f0↔f1 (elevador autorizado quando geometricamente encrecado), fix da escada rolante (descida espelhada/28 px); suíte 58/58 verde.
 - `kk.html` single-file, zero dependências de runtime, UI pt-BR, arte 16-bit procedural (Canvas 2D).
 - Revisão whole-branch (d67f701..HEAD): ✅ entregável, zero Critical/Important.
 

@@ -534,9 +534,67 @@ test('T2.2f: ladrão ainda alcança o telhado — a regra do telhado não afeta 
     T.freeze(false);
     return {reachedRoof,finalThiefFloor:s.thief.floor,heli:s.heli.active};
   });
-  expect(r.reachedRoof).toBe(true);   // ladrão sobe 3→4 e alcança o telhado (só sobe, nunca desce)
+  expect(r.reachedRoof).toBe(true);   // ladrão sobe 3→4 e alcança o telhado (placeThief reseta modo=META)
   expect(r.finalThiefFloor).toBe(4);
   expect(r.heli).toBe(true);          // helicóptero ativa na cobertura (comportamento existente)
+  expect(errors).toEqual([]);
+});
+
+/* T2.2g: v1.4.1 — descida das escadas rolantes refaz a subida (x segue o diagonal DESENHADO). Bug relatado
+   pelo dono ("descida muito bugada"): a fórmula de x da rampa interpolava sempre no mesmo sentido, então a
+   descida percorria o ESPELHO da diagonal desenhada. Correção: interpolação consciente da direção (subir
+   rampTo>rampFrom: from→to; descer rampTo<rampFrom: to→from), casando drawStairsArt (x0=rampX+14·sg no piso
+   `from`, x1=rampX−14·sg no piso `to`). Invariant pinado aqui: o deslocamento LÍQUIDO de x na descida tem
+   sinal OPOSTO ao da subida (±14 = meia amplitude do zigzag). Sem este teste, reverter a correção passaria
+   despercebido (T2.2e só afirma maxDx/piso final, não a direção do percurso). */
+test('T2.2g: descida da escada rolante refaz a subida — deslocamento líquido de x oposto subida/descida', async ({page})=>{
+  const errors=[];
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>errors.push(String(e)));
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    const out=[];
+    const ELEV_X=960;
+    for(const lv of [1,2]){
+      T.reset(); T.seed(17); T.freeze(true); T.setTime(60); T.setLives(4);
+      T.clearObstaclesProbe(); T.setLevel(lv);
+      for(const s of T.state().stairs){
+        if(s.to===4)continue; // descida do telhado é bloqueada por design (T2.2a)
+        const sg=s.lowerX<ELEV_X?1:-1;
+        // dirige o policial de um piso ao outro pela coluna da conexão; devolve o x final (após desembarque)
+        const run=(key,fromFloor,toFloor)=>{
+          T.placePlayer(s.lowerX,fromFloor);
+          T.setKey(key,true);
+          let finalX=null;
+          for(let i=0;i<80;i++){
+            T.step(0.016);
+            const p=T.state().player;
+            if(p.mode==='walk'&&p.floor===toFloor){finalX=p.x;break;}
+          }
+          T.setKey(key,false);
+          return finalX;
+        };
+        const upX=run('ArrowUp',s.from,s.to);     // subir: piso from → to
+        const downX=run('ArrowDown',s.to,s.from); // descer: piso to → from
+        out.push({lv,conn:`${s.from}->${s.to}`,side:s.side,lowerX:s.lowerX,sg,
+          upNet:upX===null?null:Math.round((upX-s.lowerX)*100)/100,
+          downNet:downX===null?null:Math.round((downX-s.lowerX)*100)/100});
+      }
+    }
+    T.freeze(false);
+    return out;
+  });
+  expect(r.length).toBe(6); // 3 conexões internas × 2 paridades
+  for(const e of r){
+    expect(e.upNet).not.toBeNull();   // subida concluída (piso de destino atingido)
+    expect(e.downNet).not.toBeNull(); // descida concluída (piso de origem atingido)
+    // Subir: x líquido = −14·sg (vai à extremidade do piso `to`); Descer: +14·sg (OPPOSTO — o bug igualava)
+    expect(e.upNet).toBeCloseTo(-14*e.sg,1);
+    expect(e.downNet).toBeCloseTo(14*e.sg,1);
+    // Regression central: descida tem sinal OPOSTO à subida (com o bug, ambos eram −14·sg)
+    expect(Math.sign(e.downNet)).toBe(-Math.sign(e.upNet));
+  }
   expect(errors).toEqual([]);
 });
 
@@ -676,14 +734,18 @@ test('T2.3d: ladrão só aparece com thiefVisible; helicóptero só com heliActi
     const thiefShown=!!m.thief;
     T.setThiefVisible(false); const hidden=!T.minimapProbe().thief;
     T.setThiefVisible(true); const shownAgain=!!T.minimapProbe().thief;
-    // trânsito real do ladrão: sobe a escada 0→1 amostrando o minimapa a cada frame
+    // trânsito real do ladrão: sobe a escada 0→1 amostrando o minimapa a cada frame.
+    // Policial em OUTRO piso (1) ⇒ sem surpresa de frente ⇒ o ladrão segue o MODO (META) e sobe a
+    // escada (trânsito VERTICAL, y interpola). Com o policial no MESMO piso, a surpresa de frente (v1.4.2)
+    // poria o ladrão em FUGA encrecado no térreo ⇒ elevador (trânsito horizontal) e o y não interpolaria.
+    T.placePlayer(1870,1);
     T.placeThief(80,0);
     const ys=[];
     for(let i=0;i<40;i++){T.step(0.016);ys.push(T.minimapProbe().thief.y);}
     // helicóptero: inativo após reset; ativo quando o ladrão alcança a cobertura
     const heliBefore=!!T.minimapProbe().heli;
     const c4=T.state().stairs.find(s=>s.to===4);
-    T.placeThief(c4.lowerX,3);
+    T.placeThief(c4.lowerX,3);   // placeThief reseta modo=META ⇒ ladrão sobe 3→4 (não herda FUGA da 1ª parte)
     let thiefOnRoof=false;
     for(let i=0;i<60;i++){T.step(0.016);if(T.state().thief.floor===4){thiefOnRoof=true;break;}}
     const heliAfter=T.minimapProbe().heli;
@@ -1053,7 +1115,7 @@ test('T13: policial bloqueia + sem escada no lado de fuga ⇒ inversão, elevado
   expect(errors).toEqual([]);
 });
 
-test('T14: policial não bloqueia rota ⇒ ladrão prioriza escadas; elevador não autorizado', async ({page})=>{
+test('T14: ladrão encrecado no térreo (FUGA sem para onde descer) ⇒ usa elevador (fix oscilação v1.4.2)', async ({page})=>{
   const errors=[];
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   page.on('pageerror',e=>errors.push(String(e)));
@@ -1063,13 +1125,14 @@ test('T14: policial não bloqueia rota ⇒ ladrão prioriza escadas; elevador n�
     const ELEV=['RUN_TO_ELEVATOR','WAIT_ELEVATOR','RIDE_ELEVATOR'];
     T.reset(); T.seed(13); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.setLevel(1);
-    // Ladrão no piso 0 (x=200) perto da escada esquerda; policial LONGE (x=1500, piso 0) — fora da
-    // percepção frontal (400u) e traseira (100u). Sem ameaça ⇒ ladrão sobe as escadas; elevador nunca
-    // autorizado; aiState nunca entra em estado de elevador.
+    // Ladrão no piso 0 (x=200); policial À FRENTE (x=1500, piso 0) ⇒ surpresa de frente ⇒ FUGA.
+    // No térreo não há para onde descer (down=null): o modo FUGA fica geometricamente esgotado.
+    // v1.4.2 (fix oscilação f0↔f1): esse esgotamento autoriza o elevador — o ladrão atravessa o
+    // térreo até a cabine (x=960), embarca e sobe. Janela de 20 s dá tempo de observar o embarque.
     T.placeThief(200,0);
     T.placePlayer(1500,0);
     const seen=new Set(); let sawAuth=false,sawElevState=false,maxFloor=0; const invalid=new Set();
-    for(let i=0;i<200;i++){ // 10 s: ladrão sobe 0→1 (e segue); não alcança o telhado
+    for(let i=0;i<400;i++){ // 20 s: ladrão atravessa o térreo, chega ao elevador (x=960) e embarca
       T.step(0.05);
       const s=T.state();
       if(typeof s.thief.aiState==='string')seen.add(s.thief.aiState);
@@ -1082,17 +1145,17 @@ test('T14: policial não bloqueia rota ⇒ ladrão prioriza escadas; elevador n�
     return {seen:[...seen],sawAuth,sawElevState,maxFloor,invalid:[...invalid]};
   },THIEF_VALID_STATES);
   expect(r.invalid).toEqual([]);                            // apenas estados válidos (RED: aiState indefinido)
-  expect(r.seen).toContain('RUN_TO_STAIRS');                  // priorizou as escadas
-  expect(r.sawAuth).toBe(false);                               // elevador NUNCA autorizado
-  expect(r.sawElevState).toBe(false);                           // nunca entrou em estado de elevador
-  expect(r.maxFloor).toBeGreaterThanOrEqual(1);                   // subiu as escadas (piso 0→1)
+  expect(r.seen).toContain('RUN_TO_ELEVATOR');                 // pediu o elevador (encrecado no térreo)
+  expect(r.sawAuth).toBe(true);                                 // elevador autorizado (fix oscilação v1.4.2)
+  expect(r.sawElevState).toBe(true);                             // entrou em estado de elevador
+  expect(r.maxFloor).toBeGreaterThanOrEqual(1);                   // embarcou e subiu pelo elevador (piso 0→1)
   expect(errors).toEqual([]);
 });
 
-/* T13b: pin do limiar de percepção frontal (Tarefa 3 — 200→400). T13/T14 não distinguem os dois
-   valores (T13: policial a 140u, dentro de ambos; T14: a 1300u, fora de ambos) — sem este teste,
-   reverter CONFIG.AI_FRONT_PERCEPT para 200 passaria despercebido pela suíte. */
-test('T13b: policial a 300u à frente (entre 200 e 400) ⇒ inversão voluntária — limiar frontal 400u', async ({page})=>{
+/* T13b: pin do limiar de percepção frontal (v1.4.2 — 3200, >WORLD_W ⇒ conceito de "de frente"). T13/T14 não
+   distinguem o valor exato — sem este teste, reverter CONFIG.AI_FRONT_PERCEPT para menos de 600 passaria
+   despercebido pela suíte (policial a 600u à frente deixaria de ser detectado). */
+test('T13b: policial a 600u à frente ⇒ inversão voluntária — percepção frontal (v1.4.2: 3200, conceito)', async ({page})=>{
   const errors=[];
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   page.on('pageerror',e=>errors.push(String(e)));
@@ -1101,11 +1164,11 @@ test('T13b: policial a 300u à frente (entre 200 e 400) ⇒ inversão voluntári
     const T=window.KK.test;
     T.reset(); T.seed(17); T.freeze(true); T.setTime(60); T.setLives(4);
     T.clearObstaclesProbe(); T.setLevel(1);
-    // Policial a 300u À FRENTE (dx*dir>0): dentro da percepção frontal (400u), fora da antiga (200u).
+    // Policial a 600u À FRENTE (dx*dir>0): dentro da percepção frontal (v1.4.2: 3200).
     // A posição usa a direção REAL do ladrão — independente da geometria da fase.
     T.placeThief(940,0);
     const dir=T.state().thief.dir;
-    T.placePlayer(940+300*dir,0);
+    T.placePlayer(940+600*dir,0);
     let maxFlips=0;
     for(let i=0;i<60;i++){ // 3 s: a primeira avaliação da IA (0,15–0,30 s) já deve inverter
       T.step(0.05);
@@ -1115,7 +1178,7 @@ test('T13b: policial a 300u à frente (entre 200 e 400) ⇒ inversão voluntári
     T.freeze(false);
     return {maxFlips,dir};
   });
-  expect(r.maxFlips).toBeGreaterThanOrEqual(1); // policial frontal a 300u detectado ⇒ inversão (RED se limiar=200)
+  expect(r.maxFlips).toBeGreaterThanOrEqual(1); // policial frontal a 600u detectado ⇒ inversão (RED se limiar<600)
   expect(errors).toEqual([]);
 });
 
