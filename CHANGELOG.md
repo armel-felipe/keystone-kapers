@@ -7,6 +7,18 @@ Versionamento do projeto. Convenção (a partir de **v1.2.1**): **semver** `vMAJ
 Tags anteriores à convenção usam nomeação temática (`v1.0-16bit`, `v1.1-gamepad`, `v1.2-calo`) — mantidas
 como estão (tags publicadas não são recriadas).
 
+## [v1.4.3] — 2026-12-26
+
+**Alterado (arte — personagens procedurais redesenhados, tamanho original mantido):**
+- Policial e ladrão em **24×44** (agachado 24×22), perfil lateral real (rosto, braços separados com mãos,
+  ombreiras/botões/cinto no policial; máscara, camisa listrada, barra e tênis no ladrão); corrida ×8 com
+  quadros distintos e poses idle/jump/fall/crouch/climb/capture/impact (policial) e idle/travel/board (ladrão).
+- `CPAL` expandido para os **7 tons** de cada rampa do `MAT`; saco de mercadorias do ladrão **integrado à
+  matriz** (atrás no idle/corrida, ombro na escada, chão no elevador) — removido o retângulo desenhado à
+  parte em `drawChar` com `performance.now()`. Sem mudança de regras, hitboxes, IA ou outros sprites.
+- Preview de aprovação em `docs/preview-personagens-24x44.{html,png}` (standalone, fora do `kk.html`).
+- Suíte 58/58 verde.
+
 ## [v1.4.2] — 2026-12-20
 
 **Alterado (IA do ladrão — pedidos do dono via playtest; inclui o fix da escada rolante, playtestado como
