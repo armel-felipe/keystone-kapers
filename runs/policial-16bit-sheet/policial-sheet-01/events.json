@@ -1,0 +1,54 @@
+[
+  {
+    "artifact": "docs/preview-policial-16bit-sheet.html",
+    "cycle": 1,
+    "event": "cycle-start"
+  },
+  {
+    "cycle": 1,
+    "event": "deterministic-checks",
+    "results": []
+  },
+  {
+    "cycle": 1,
+    "event": "review",
+    "review": {
+      "artifact": "docs/preview-policial-16bit-sheet.html",
+      "coverage": 1.0,
+      "criteria": {
+        "animacao_e_proporcao": 4,
+        "completude_quadros": 10,
+        "fidelidade_visual": 6,
+        "paleta_uniforme": 8,
+        "preview_aprovacao": 9
+      },
+      "decision": "feedback",
+      "feedback": [
+        {
+          "criterion": "fidelidade_visual",
+          "fix": "Em tests/build-policial-sheet.js, reescreva buildProfile() para silhueta lateral real: torso estreito (aprox. x9-15), braço único visível com segundo braço deslocado para trás e pernas laterais, em vez de chamar torso() frontal e profileLegs() com duas colunas frontais. Aumente o emblema do boné na fileira 2 de GG para retângulo dourado de 3-4px (ex.: yGGG) e faça a viseira da vista frontal cobrir toda a largura da copa, não só 3 pixels escuros à esquerda.",
+          "kind": "required_fix"
+        },
+        {
+          "criterion": "animacao_e_proporcao",
+          "fix": "Reescreva profileLegs()/ANDAR_PARAMS/CORRER_PARAMS para passos diagonais com joelho dobrado, deslocamento vertical e bota levantada fora das fileiras 42-43 em pelo menos os quadros intermediários, com inclinação de torso no Correr; elimine as duplicatas (Correr atualmente 5 distintos, compartilhando quadros 2 e 5 com Andar) para 7 quadros de Correr distintos e diferentes de Andar. Em buildCrouch(), pare de apenas reduzir legH/torsoH mantendo pernas retas e cabeça igual: desenhe base alargada com joelhos dobrados e cabeça/torso rebaixados, mantendo pés ancorados e alturas 44/38/32/22/32/44. Em buildInteract(), substitua o shiftRowsRight() de 2px por extensão real do braço e inclinação do torso, com o item dourado 2x2 visível na mão (fileiras 22-23, atualmente quase invisível na borda). Mantenha 24 colunas, 44px em pé e componente único por quadro.",
+          "kind": "required_fix"
+        },
+        {
+          "criterion": "paleta_uniforme",
+          "fix": "O painel de 32 amostras derivadas de MAT [0,2,3,6] omite 4 cores efetivamente usadas nos sprites — #4477ee (chave 5), #ffe066 (G), #8a5a3a (H) e #101014 (m) — e inclui 9 hexadecimais ausentes do CPAL. Adicione ao painel (ou seção CPAL rotulada) as 11 chaves efetivamente usadas com chave+hex, remova/substitua as amostras não usadas ou declare explicitamente que o painel é só amostragem de rampas MAT, e regenere o preview e o screenshot; todo hex dos sprites deve ser rastreável no painel.",
+          "kind": "required_fix"
+        },
+        {
+          "criterion": "preview_aprovacao",
+          "fix": "Aumente a fonte das amostras da paleta de 10px para 11-12px e ajuste o layout do painel Agachar/Levantar para não deixar o 6º quadro isolado em uma segunda linha com grande área vazia; isso melhora a legibilidade sem alterar o inventário 6/7/7/6/5.",
+          "kind": "optional_suggestion"
+        }
+      ],
+      "hard_failures": [
+        "Vistas esquerda/direita e quadros de andar/corrida reutilizam torso frontal de 16px em buildProfile(), gerando silhueta frontal e não perfil lateral.",
+        "Correr tem apenas 5 quadros distintos e compartilha 2 quadros com Andar; pernas permanecem verticais em todas as fileiras 22-41, sem passada, joelho dobrado ou bota levantada."
+      ]
+    }
+  }
+]

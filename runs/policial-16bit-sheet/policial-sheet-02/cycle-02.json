@@ -1,0 +1,21 @@
+{
+  "idempotency_key": [
+    "policial-sheet-02",
+    "docs/preview-policial-16bit-sheet.html",
+    2
+  ],
+  "review": {
+    "artifact": "docs/preview-policial-16bit-sheet.html",
+    "coverage": 1.0,
+    "criteria": {
+      "animacao_e_proporcao": 10,
+      "completude_quadros": 10,
+      "fidelidade_visual": 10,
+      "paleta_uniforme": 10,
+      "preview_aprovacao": 9
+    },
+    "decision": "approved",
+    "feedback": [],
+    "hard_failures": []
+  }
+}

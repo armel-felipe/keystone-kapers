@@ -7,6 +7,20 @@ Versionamento do projeto. Convenção (a partir de **v1.2.1**): **semver** `vMAJ
 Tags anteriores à convenção usam nomeação temática (`v1.0-16bit`, `v1.1-gamepad`, `v1.2-calo`) — mantidas
 como estão (tags publicadas não são recriadas).
 
+## [v1.5.0] — 2026-12-28
+
+**Alterado (arte — policial redesenhado e aprovado no gauntlet `policial-sheet-03`, tamanho de hitbox mantido):**
+- Policial em **22×44** (agachado 22×22), pixel art em **cor livre** (36 cores em rampas por material,
+  sem teto de paleta) via nova paleta `OPAL` (char→hex); ladrão segue no `CPAL`. Rosto de perfil 3/4,
+  quadril contínuo/afunilado, joelho articulado, mãos de 3 px; repartição cabeça 11 / torso 12 /
+  quadril 4 / pernas 15 / botas 2.
+- Poses: `idle` ×6 (loop via `artT`), `run` ×6 (`animT % 6`), `walk` ×6 (reservado), `crouch` (22 px),
+  `jump`/`fall`/`climb`/`capture`/`impact` derivados dos quadros aprovados, `front`/`back` de referência.
+  Sem mudança de regras, hitboxes, IA ou outros sprites.
+- Importador reproduzível em `tests/import-officer-22.js` (extrai o `SHEET` do preview aprovado e
+  converte hex→`OPAL`); design em `docs/superpowers/specs/2026-12-28-policial-16bit-humanizado-design.md`.
+- Suíte 58/58 verde; screenshot em `docs/screenshots/kk-v1.5.0-policial-22x44.png`.
+
 ## [v1.4.3] — 2026-12-26
 
 **Alterado (arte — personagens procedurais redesenhados, tamanho original mantido):**

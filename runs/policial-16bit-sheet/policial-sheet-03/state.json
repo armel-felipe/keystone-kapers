@@ -1,0 +1,42 @@
+{
+  "advisory": [],
+  "artifact_fingerprint": "sha256:b671f4fa120669c98960bf095b9e9963714a31bf74c8cbec2b4546a66444acd8",
+  "checks": [
+    {
+      "exit_code": 0,
+      "name": "gerador_e_gate_99",
+      "output": "Gate policial-16bit-sheet — Qualidade: 536/536 checks (100.00%)\nPreview: /Users/mac/llm server/projetos/keystone_kapers/docs/preview-policial-16bit-sheet.html\nScreenshot: /Users/mac/llm server/projetos/keystone_kapers/docs/screenshots/policial-16bit-sheet.png",
+      "status": "pass"
+    },
+    {
+      "exit_code": 0,
+      "name": "kk_html_intocado",
+      "output": "",
+      "status": "pass"
+    },
+    {
+      "exit_code": 0,
+      "name": "inventario_preview",
+      "output": "",
+      "status": "pass"
+    }
+  ],
+  "cycle_count": 2,
+  "human_signoff": "pending",
+  "last_artifact": "docs/preview-policial-16bit-sheet.html",
+  "last_review": {
+    "artifact": "docs/preview-policial-16bit-sheet.html",
+    "coverage": 1.0,
+    "criteria": {
+      "completude_quadros": 10,
+      "corpo_humano": 10,
+      "preview_aprovacao": 10,
+      "rosto_e_maos": 10,
+      "sombreamento_pixel_art": 10
+    },
+    "decision": "approved",
+    "feedback": [],
+    "hard_failures": []
+  },
+  "status": "approved"
+}

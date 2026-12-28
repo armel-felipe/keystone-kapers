@@ -1,0 +1,37 @@
+{
+  "idempotency_key": [
+    "policial-sheet-02",
+    "docs/preview-policial-16bit-sheet.html",
+    1
+  ],
+  "review": {
+    "artifact": "docs/preview-policial-16bit-sheet.html",
+    "coverage": 1.0,
+    "criteria": {
+      "animacao_e_proporcao": 8,
+      "completude_quadros": 10,
+      "fidelidade_visual": 8,
+      "paleta_uniforme": 10,
+      "preview_aprovacao": 8
+    },
+    "decision": "feedback",
+    "feedback": [
+      {
+        "criterion": "fidelidade_visual",
+        "fix": "Aproximar o herói e as vistas laterais da referência: ombreiras e distintivo dourados do busto devem ser blocos retangulares mais legíveis (não apenas 1–2 px isolados nas bordas), o emblema do boné deve ficar centralizado na viseira e as vistas de perfil devem manter perna, braços e torso laterais distinguíveis em todos os quadros, sem pernas fundidas em uma única coluna fina.",
+        "kind": "required_fix"
+      },
+      {
+        "criterion": "animacao_e_proporcao",
+        "fix": "Fazer o agachar descer de verdade: a cabeça e o torso devem baixar conforme a altura cai de 44px para 22px, em vez de a cabeça permanecer sempre na fileira 0 e apenas o torso/pernas encolherem. Aumentar também a inclinação do torso e a flexão dos braços na corrida (lean de 1px só no topo é imperceptível) e garantir alternância de pernas e botas levantadas legíveis em Andar e Correr.",
+        "kind": "required_fix"
+      },
+      {
+        "criterion": "preview_aprovacao",
+        "fix": "Corrigir a legibilidade das amostras da paleta: os rótulos sobre swatches claros (navy · 6, metal · 6, ivory, gold · 6, skin · 6, accent · 6) estão em cinza claro sobre fundo claro e são ilegíveis no screenshot; usar texto escuro nesses casos (ou placa/contraste por swatch) e fazer o painel do herói ocupar a coluna esquerda de forma mais equivalente à referência, sem grande área vazia abaixo dele.",
+        "kind": "required_fix"
+      }
+    ],
+    "hard_failures": []
+  }
+}

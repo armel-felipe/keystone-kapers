@@ -1,0 +1,112 @@
+[
+  {
+    "artifact": "docs/preview-policial-16bit-sheet.html",
+    "cycle": 1,
+    "event": "cycle-start"
+  },
+  {
+    "cycle": 1,
+    "event": "deterministic-checks",
+    "results": [
+      {
+        "exit_code": 0,
+        "name": "gerador_e_gate_99",
+        "output": "Gate policial-16bit-sheet — Qualidade: 428/428 checks (100.00%)\nPreview: /Users/mac/llm server/projetos/keystone_kapers/docs/preview-policial-16bit-sheet.html\nScreenshot: /Users/mac/llm server/projetos/keystone_kapers/docs/screenshots/policial-16bit-sheet.png",
+        "status": "pass"
+      },
+      {
+        "exit_code": 0,
+        "name": "kk_html_intocado",
+        "output": "",
+        "status": "pass"
+      },
+      {
+        "exit_code": 0,
+        "name": "inventario_preview",
+        "output": "",
+        "status": "pass"
+      }
+    ]
+  },
+  {
+    "cycle": 1,
+    "event": "review",
+    "review": {
+      "artifact": "docs/preview-policial-16bit-sheet.html",
+      "coverage": 1.0,
+      "criteria": {
+        "completude_quadros": 10,
+        "corpo_humano": 4,
+        "preview_aprovacao": 9,
+        "rosto_e_maos": 4,
+        "sombreamento_pixel_art": 5
+      },
+      "decision": "feedback",
+      "feedback": [
+        {
+          "criterion": "corpo_humano",
+          "fix": "Redesenhar corpo/pernas/quadril: quadril fileiras 23-26 deve ter largura e forma distintas do torso (não mesmo bloco 8px), coxa afinando progressivamente para joelho/canela com joelho articulado (offset hip/knee/ankle), pernas em pé sem silhueta de duas tábuas paralelas e retas; Andar/Correr com passada mais evidente e Agachar com joelhos dobrados para frente em vez de apenas comprimir a altura da cabeça/torso.",
+          "kind": "required_fix"
+        },
+        {
+          "criterion": "rosto_e_maos",
+          "fix": "Tornar rosto 3/4 legível na escala do screenshot: viseira sem engolir sobrancelha, cabelo apenas lateral/traseiro, olho/sobrancelha/nariz projetado (2px)/boca/orelha/pescoço distinguíveis; mãos com pelo menos 3px de largura e forma não-retangular (dedo/polegar e tons variados). Corrigir handProfile(), que sobrescreve SKIN.mid com SKIN.dark deixando a mão como bloco 2px de duas colunas, e os blocos frontais 2x4.",
+          "kind": "required_fix"
+        },
+        {
+          "criterion": "sombreamento_pixel_art",
+          "fix": "Aplicar sombreamento rico por material dentro dos sprites, não só colunas esquerda-clara/direita-escura sobre fundo plano: usar 2-3 degraus de rampa em torso, pernas, cabeça, cabelo, dourado e botas, com luz superior/esquerda, sombra sob capim/queixo/cinto/braços e reflexo com forma nas botas. Manter >32 cores distintas, mas visíveis nos quadros e não apenas no painel de rampas.",
+          "kind": "required_fix"
+        }
+      ],
+      "hard_failures": []
+    }
+  },
+  {
+    "artifact": "docs/preview-policial-16bit-sheet.html",
+    "cycle": 2,
+    "event": "cycle-start"
+  },
+  {
+    "cycle": 2,
+    "event": "deterministic-checks",
+    "results": [
+      {
+        "exit_code": 0,
+        "name": "gerador_e_gate_99",
+        "output": "Gate policial-16bit-sheet — Qualidade: 536/536 checks (100.00%)\nPreview: /Users/mac/llm server/projetos/keystone_kapers/docs/preview-policial-16bit-sheet.html\nScreenshot: /Users/mac/llm server/projetos/keystone_kapers/docs/screenshots/policial-16bit-sheet.png",
+        "status": "pass"
+      },
+      {
+        "exit_code": 0,
+        "name": "kk_html_intocado",
+        "output": "",
+        "status": "pass"
+      },
+      {
+        "exit_code": 0,
+        "name": "inventario_preview",
+        "output": "",
+        "status": "pass"
+      }
+    ]
+  },
+  {
+    "cycle": 2,
+    "event": "review",
+    "review": {
+      "artifact": "docs/preview-policial-16bit-sheet.html",
+      "coverage": 1.0,
+      "criteria": {
+        "completude_quadros": 10,
+        "corpo_humano": 10,
+        "preview_aprovacao": 10,
+        "rosto_e_maos": 10,
+        "sombreamento_pixel_art": 10
+      },
+      "decision": "approved",
+      "feedback": [],
+      "hard_failures": []
+    }
+  }
+]

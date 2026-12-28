@@ -77,10 +77,14 @@ Os testes dirigem o jogo por hooks determinísticos (`window.KK.test`: seed, fre
 
 - **Determinismo:** RNG semeado (mulberry32) + relógio congelável → testes reprodutíveis.
 - **Buffer 640×480** escalado com `image-rendering: pixelated`.
+- **Policial 22×44** (v1.5.0, aprovado no gauntlet `policial-sheet-03`): pixel art em cor livre via paleta
+  `OPAL` (36 cores em rampas por material), idle/run ×6, quadril e rosto de perfil 3/4; importador em
+  `tests/import-officer-22.js`. O ladrão segue em 24×44 via `CPAL`/`MAT`.
 - **Gamepad:** `gamepadMap(gp, cal)` é função pura — baseline padrão (botões 12–15 + eixos 0/1, deadzone 0.25)
   **OR** fontes calibradas; calibração guiada persistida em `localStorage['kk-gpmap:'+gamepad.id]` (schema `{v:1,map,ts}`).
 - **Chrome e gamepad:** o navegador só expõe o gamepad após interação real do usuário (clique físico/tecla) —
   por isso a calibração vive dentro do jogo, guiando o dono fase a fase.
 - Entregas marcadas pelas tags **`v1.0-16bit`** (jogo base), **`v1.1-gamepad`** (gamepad + tuning do
   elevador) e **`v1.2-calo`** (calibração de gamepad); a partir de **`v1.2.1`** vale a convenção semver +
-  tag anotada (histórico em `CHANGELOG.md`). A versão atual aparece no rodapé da tela título.
+  tag anotada (histórico em `CHANGELOG.md`). Versão atual: **v1.5.0** (policial 22×44 em cor livre);
+  aparece no rodapé da tela título.

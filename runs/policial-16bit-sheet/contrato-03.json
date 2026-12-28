@@ -1,0 +1,58 @@
+{
+  "name": "policial-16bit-humanizado",
+  "goal": "Construir sprites do policial 22x44 em pixel art cor-livre fiéis à referência v2 (perfil 3/4, quadril, rosto legível, sombreamento rico), com 4 vistas e ciclos 6/6/6/6/6, num preview independente, SEM alterar kk.html, para aprovação humana antes da implantação.",
+  "artifact": "docs/preview-policial-16bit-sheet.html",
+  "criteria": [
+    {
+      "name": "corpo_humano",
+      "description": "Quadril/pelve presente como bloco contínuo em todos os quadros em pé; pernas no máximo 16 linhas e vão entre as pernas de no máximo 3 px no idle frontal; coxa afinando para joelho/canela; sem silhueta de duas tábuas sob o tronco; cabeça e torso descem no agachar conforme a altura cai.",
+      "gate": 10,
+      "blocking": true
+    },
+    {
+      "name": "rosto_e_maos",
+      "description": "Rosto de perfil 3/4 legível: cabelo marrom lateral, olho, sobrancelha, nariz projetado, boca, orelha e pescoço; mãos de pele de pelo menos 3 px, não de 2 px retos.",
+      "gate": 10,
+      "blocking": true
+    },
+    {
+      "name": "sombreamento_pixel_art",
+      "description": "Pixel art com sombreamento rico por material (uniforme azul, pele, cabelo, dourado, botas): múltiplos tons por material, luz na borda superior/esquerda e sombra inferior/direita. SEM teto de paleta: mais de 32 cores distintas no conjunto, organizadas em rampas, sem ruído aleatório.",
+      "gate": 10,
+      "blocking": true
+    },
+    {
+      "name": "completude_quadros",
+      "description": "Inventário exato da referência v2: 1 herói grande, Vistas (4 direções), Idle (loop) 6, Andar 6, Correr 6, Agachar / Levantar 6, Interagir / Coletar 6. Grid 22 colunas; 44 linhas em pé, 22 no agachado; pés ancorados; cada quadro um único componente conexo.",
+      "gate": 10,
+      "blocking": true
+    },
+    {
+      "name": "preview_aprovacao",
+      "description": "HTML autocontido (zero dependências externas), layout próximo da referência v2 (herói à esquerda, painéis à direita), legenda de aprovação pendente, kk.html intocado, screenshot em docs/screenshots/policial-16bit-sheet.png.",
+      "gate": 9,
+      "blocking": true
+    }
+  ],
+  "coverage_gate": 0.99,
+  "max_cycles": 5,
+  "checks": [
+    {
+      "name": "gerador_e_gate_99",
+      "run": "node tests/build-policial-sheet.js",
+      "timeout_s": 180
+    },
+    {
+      "name": "kk_html_intocado",
+      "run": "git diff --quiet -- kk.html",
+      "timeout_s": 30
+    },
+    {
+      "name": "inventario_preview",
+      "run": "grep -q 'Vistas (4 dire' docs/preview-policial-16bit-sheet.html && grep -q 'Idle (loop)' docs/preview-policial-16bit-sheet.html && grep -q 'Andar (6 quadros)' docs/preview-policial-16bit-sheet.html && grep -q 'Correr (6 quadros)' docs/preview-policial-16bit-sheet.html && grep -q 'Agachar / Levantar (6 quadros)' docs/preview-policial-16bit-sheet.html && grep -q 'Interagir / Coletar (6 quadros)' docs/preview-policial-16bit-sheet.html && test -s docs/screenshots/policial-16bit-sheet.png",
+      "timeout_s": 30
+    }
+  ],
+  "persistence_dir": "runs/policial-16bit-sheet",
+  "run_id": "policial-sheet-03"
+}

@@ -1,0 +1,42 @@
+{
+  "advisory": [],
+  "artifact_fingerprint": "sha256:893208cab0e7470b1a8a59c1f77b3ee4670473bd53f47121b8aaff33cfeb773d",
+  "checks": [
+    {
+      "exit_code": 0,
+      "name": "gerador_e_gate_99",
+      "output": "Gate policial-16bit-sheet: 444/444 checks (100.00%)\nPreview: /Users/mac/llm server/projetos/keystone_kapers/docs/preview-policial-16bit-sheet.html\nScreenshot: /Users/mac/llm server/projetos/keystone_kapers/docs/screenshots/policial-16bit-sheet.png",
+      "status": "pass"
+    },
+    {
+      "exit_code": 0,
+      "name": "kk_html_intocado",
+      "output": "",
+      "status": "pass"
+    },
+    {
+      "exit_code": 0,
+      "name": "inventario_preview",
+      "output": "",
+      "status": "pass"
+    }
+  ],
+  "cycle_count": 2,
+  "human_signoff": "pending",
+  "last_artifact": "docs/preview-policial-16bit-sheet.html",
+  "last_review": {
+    "artifact": "docs/preview-policial-16bit-sheet.html",
+    "coverage": 1.0,
+    "criteria": {
+      "animacao_e_proporcao": 10,
+      "completude_quadros": 10,
+      "fidelidade_visual": 10,
+      "paleta_uniforme": 10,
+      "preview_aprovacao": 9
+    },
+    "decision": "approved",
+    "feedback": [],
+    "hard_failures": []
+  },
+  "status": "approved"
+}

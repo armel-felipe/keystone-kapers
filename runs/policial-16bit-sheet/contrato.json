@@ -1,0 +1,58 @@
+{
+  "name": "policial-16bit-sheet",
+  "goal": "Construir sprites do policial 16-bit fiéis à imagem de referência (herói frontal, 4 vistas, Idle 6, Andar 7, Correr 7, Agachar/Levantar 6, Interagir/Coletar 5, paleta 32 cores) num preview independente, SEM alterar kk.html, para aprovação humana antes da implantação na renderização.",
+  "artifact": "docs/preview-policial-16bit-sheet.html",
+  "criteria": [
+    {
+      "name": "fidelidade_visual",
+      "description": "Herói frontal e vistas reproduzem a referência: boné azul-marinho com viseira, emblema/fivela dourados, rosto com cabelo marrom lateral, camisa azul com ombreiras e distintivo dourados, botões dourados, cinto preto com fivela dourada, calças azuis sem listras, botas pretas, mãos de pele. Sem faixa diagonal, sem listras nas calças, sem punhos dourados.",
+      "gate": 10,
+      "blocking": true
+    },
+    {
+      "name": "completude_quadros",
+      "description": "Preview contém exatamente o inventário da referência: 1 herói frontal grande, 4 vistas (frente, costas, esquerda, direita), Idle (loop) com 6 quadros, Andar com 7, Correr com 7, Agachar/Levantar com 6, Interagir/Coletar com 5, e painel Paleta (16-bit / 32 cores) com 32 amostras rotuladas.",
+      "gate": 10,
+      "blocking": true
+    },
+    {
+      "name": "animacao_e_proporcao",
+      "description": "Pé em pé = 44px de altura, agachado = 22px, pés ancorados no chão, cada quadro é um único componente conexo sem pixel isolado, linhas contínuas, ciclos de andar/corrida com alternância de pernas visível, agachar desce e levantar sobe, interagir inclina o corpo e coleta item dourado. Todos os quadros 24 colunas, chaves de paleta válidas.",
+      "gate": 10,
+      "blocking": true
+    },
+    {
+      "name": "paleta_uniforme",
+      "description": "Todos os quadros usam apenas as cores da paleta estruturada do jogo (MAT/CPAL), sem cores inventadas fora dela; paleta do painel derivada das mesmas rampas (navy/petrol/metal/ivory/wood/gold/skin/accent).",
+      "gate": 10,
+      "blocking": true
+    },
+    {
+      "name": "preview_aprovacao",
+      "description": "Artefato é um HTML autocontido (zero dependências externas, sem requisições), reproduz o layout da referência (painel esquerdo do herói + painéis à direita), tem legenda de aprovação e kk.html permanece intocado (git diff vazio para kk.html). Screenshot de avaliação gerado em docs/screenshots/policial-16bit-sheet.png.",
+      "gate": 9,
+      "blocking": true
+    }
+  ],
+  "coverage_gate": 0.99,
+  "max_cycles": 5,
+  "checks": [
+    {
+      "name": "gerador_e_gate_99",
+      "run": "node tests/build-policial-sheet.js",
+      "timeout_s": 180
+    },
+    {
+      "name": "kk_html_intocado",
+      "run": "git diff --quiet -- kk.html",
+      "timeout_s": 30
+    },
+    {
+      "name": "inventario_preview",
+      "run": "grep -q 'Vistas (4 dire' docs/preview-policial-16bit-sheet.html && grep -q 'Paleta (16-bit / 32 cores)' docs/preview-policial-16bit-sheet.html && grep -q 'Idle (loop)' docs/preview-policial-16bit-sheet.html && grep -q 'Agachar / Levantar' docs/preview-policial-16bit-sheet.html && grep -q 'Interagir / Coletar' docs/preview-policial-16bit-sheet.html && grep -q 'Andar' docs/preview-policial-16bit-sheet.html && grep -q 'Correr' docs/preview-policial-16bit-sheet.html && test -s docs/screenshots/policial-16bit-sheet.png",
+      "timeout_s": 30
+    }
+  ],
+  "persistence_dir": "runs/policial-16bit-sheet",
+  "run_id": "policial-sheet-02"
+}
