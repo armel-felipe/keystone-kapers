@@ -1,0 +1,40 @@
+{
+  "skill_name": "gerar-sprites-referencia",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Tenho uma ficha de referência do ladrão em docs/references/ladrao-referencia.png. Gere os sprites do ladrão a partir dessa referência e me mostre a prévia renderizada para eu aprovar antes de mexer no jogo.",
+      "expected_output": "Detecta as 6 faixas (4/6/6/6/6/6), gera layout/debug, extrai sprites com paleta, gera preview.html e preview.png, mostra a prévia e PARA pedindo aprovação; kk.html permanece intocado.",
+      "files": ["docs/references/ladrao-referencia.png"],
+      "expectations": [
+        "Lê a skill e usa scripts/sprite_pipeline.py em vez de desenhar manualmente",
+        "Gera runs/ladrao-referencia/preview.html e preview.png",
+        "Não modifica kk.html antes da aprovação explícita",
+        "Termina pedindo aprovação humana"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "A prévia do ladrão foi aprovada. Pode importar em kk.html, rodar os testes e gerar o screenshot em jogo.",
+      "expected_output": "Roda import (dry-run + real) com TPAL/SPR.thief/drawChar, roda Playwright 58/58, gera screenshot em jogo e reporta resultados.",
+      "files": ["runs/ladrao-referencia/sprites.json"],
+      "expectations": [
+        "Executa sprite_pipeline.py import somente após aprovação",
+        "Mantém regras e hitboxes intactas (só TPAL, SPR.thief, branch drawChar e versão mudam)",
+        "Roda npx playwright test e obtém 58/58",
+        "Gera e confere screenshot em jogo"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "A detecção achou 5 sprites na linha de corrida em vez de 6 e um quadro está coberto por um rótulo na referência. Corrija e gere a prévia de novo.",
+      "expected_output": "Ajusta layout/band ou usa imagem limpa para o quadro coberto, reextrai, valida e regenera preview; não altera kk.html.",
+      "files": ["runs/ladrao-referencia/layout.json", "docs/references/ladrao-referencia.png"],
+      "expectations": [
+        "Não ignora a divergência de contagem nem altera kk.html",
+        "Ajusta layout/options ou trata o quadro sobreposto com imagem limpa",
+        "Regera preview.html/png e pede nova aprovação"
+      ]
+    }
+  ]
+}

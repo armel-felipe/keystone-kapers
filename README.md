@@ -92,6 +92,7 @@ curl -s https://armelfelipe.com.br/kk/ | grep -o "KK_VERSION='[^']*'"
 | `roadmap.md` | Melhorias pós-entrega (joystick, tuning do elevador, calibração, curva do ladrão, score persistente) |
 | `docs/` | Specs de design, planos, relatório de alterações, previews e screenshots antes/depois — inclui o histórico versionado das iterações do policial (`docs/preview-policial-*.html`, `docs/preview-personagens-*.html`, `docs/screenshots/policial-*.png` e `docs/references/`) |
 | `tests/tmp-*` | Scripts exploratórios versionados das iterações de arte do policial (não fazem parte da suíte Playwright) |
+| `.opencode/skills/gerar-sprites-referencia/` | Skill + prompt (`PROMPT.md`) + scripts determinísticos para uma IA (inclusive menor, ~35B) gerar os sprites do **ladrão** a partir de uma imagem de referência, renderizar a prévia para aprovação e só então importar em `kk.html` |
 
 ## Notas técnicas
 
