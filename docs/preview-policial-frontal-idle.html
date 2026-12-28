@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proposta v2 frontal — Policial idle (avaliação)</title>
+<style>
+  body{background:#0e1a24;color:#f0f0f0;font-family:system-ui,sans-serif;margin:24px}
+  h1{font-size:22px} .note{max-width:880px;line-height:1.6;color:#b8b8c8;font-size:14px}
+  .row{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-end;margin:14px 0}
+  .card{text-align:center;background:#101014;border:1px solid #3a3a4a;padding:12px;border-radius:8px}
+  .card p{margin:8px 0 0;font-size:13px;color:#8ab0ff;max-width:240px}
+  canvas{image-rendering:pixelated;background:#1a3242;border-bottom:4px solid #f0c020}
+  .foot{color:#8d99a8;font-size:12px;margin-top:20px}
+</style></head><body>
+<h1>Policial idle — proposta v2 frontal × atual</h1>
+<p class="note">Frontal como a referência e como o sprite original do jogo. Ombros de 16px, cabeça de 8px,
+ombreiras e golinha douradas, distintivo, botões, faixa transversal preta, punhos dourados, listras douradas
+nas calças e botas pretas. Render de avaliação — <code>kk.html</code> NÃO foi alterado.</p>
+<div class="row" id="big"></div>
+<div class="row" id="small"></div>
+<p class="foot">Linha de cima: escala 8×. Linha de baixo: escala 1× (como aparece no jogo).</p>
+<script>
+const CPAL = {"1":"#0c0620","2":"#0a0f30","3":"#112288","4":"#2244cc","5":"#4477ee","6":"#ccd6ff","7":"#8ab0ff","8":"#ffd9b0","9":"#ffe9cc","g":"#b08010","y":"#f0c020","G":"#ffe066","d":"#7a5210","u":"#fff7c0","U":"#fffbe0","s":"#c89060","S":"#f0c090","H":"#8a5a3a","k":"#0a0812","m":"#101014","M":"#181818","z":"#3a3a4a","x":"#999999","X":"#c8c8d8","w":"#5c5c7a","W":"#8a8a98","i":"#b8b8c8","I":"#f0f0f0","o":"#ffffff","O":"#fffcf0","Q":"#fff3d9","r":"#3a0a20","R":"#5c0f1a","e":"#881122","E":"#cc2233","a":"#ff5566","A":"#ff7766","F":"#ff9988","p":"#5c2c14","P":"#884422","b":"#b06a34","v":"#d99a5b","V":"#ffd9a3","J":"#3a1c0e"};
+const OLD = [".......1111111111.......",".......1555555551.......",".......1444774441.......","......11133yy33111......",".......1SSSSSSSS1.......",".......1SSHHSSSS1.......",".......1SSSSkS81s.......",".......1HSSSSSSs1.......",".......1SSSSSSH81.......",".......1SSSSSSS81.......","........1SSSS81.........",".........1sSS81.........","......111444y44111......","......134444555444......","......1ggg44455444......","......1gy344455444......",".....313244yy55444......",".....31324445554444.....",".....3132y445554444.....",".....31324445551444.....",".....313244gg551444.....",".....313244g3551444.....",".....31324445551444.....",".....3132y445551444.....",".....S1324445551SS4.....",".....S1333333351SS4.....",".....31kkkkkkykk444.....","......1222222231........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......mkkkk.mkkkk......",".......kkkkk.kkkkk......"];
+const NEW = [".........111111.........","........15555551........","........1447yG41........","........1kkkkkk1........",".......1kkkkkkkkkk......","........1HSSSSSH........","........1SSkSkS1........","........1HHSSSH1........","........1SSS8SS1........","........1SSssSS1........",".........1SSSS1.........","..........1SS1..........","........1yyyyyy1........","..441gg4444444444gg144..","..441yy4444444444yy144..","..3415k444444444443143..","..341yGk4444444y443143..","..341gGyk4444444443143..","..3415544k444444443143..","..34155444k4444y443143..","..341554444k4444443143..","..3415544444k444443143..","..34155444444k4y443143..","..341554444444k4443143..","..yy15544444444k4431yy..","..yy15544444444yk431yy..","..S8.154444444444k1.8S..","..SS.1kkkkkyGkkkkk1.SS..",".....11111....11111.....",".....y4441....1444y.....",".....y4441....1444y.....",".....y4441....1444y.....",".....y4441....1444y.....",".....y4441....1444y.....",".....y4441....1444y.....",".....y4441....1444y.....",".....y4441....1444y.....",".....y3441....1443y.....",".....y3441....1443y.....",".....y4441....1444y.....",".....y4441....1444y.....",".....y4441....1444y.....","....1mkkkk....kkkkm1....","....1kkkkk....kkkkk1...."];
+function draw(el, grid, label, scale) {
+  const d = document.createElement('div'); d.className = 'card';
+  const cv = document.createElement('canvas'); cv.width = 24; cv.height = 44;
+  cv.style.width = (24 * scale) + 'px'; cv.style.height = (44 * scale) + 'px';
+  const ctx = cv.getContext('2d');
+  grid.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.' && CPAL[ch]) { ctx.fillStyle = CPAL[ch]; ctx.fillRect(x, y, 1, 1); } }));
+  const p = document.createElement('p'); p.textContent = label;
+  d.append(cv, p); el.append(d);
+}
+draw(document.getElementById('big'), OLD, 'ATUAL — idle (kk.html)', 8);
+draw(document.getElementById('big'), NEW, 'PROPOSTA v2 — idle frontal', 8);
+draw(document.getElementById('small'), OLD, 'ATUAL · 1×', 1);
+draw(document.getElementById('small'), NEW, 'PROPOSTA v2 · 1×', 1);
+</script></body></html>

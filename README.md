@@ -90,7 +90,8 @@ curl -s https://armelfelipe.com.br/kk/ | grep -o "KK_VERSION='[^']*'"
 | `CHANGELOG.md` | Histórico de versões + convenção de versionamento (semver + tags anotadas) |
 | `docs/habilitacao-gamepad.md` | Como o jogo habilita qualquer controle (portão do navegador, calibração, persistência, troubleshooting) |
 | `roadmap.md` | Melhorias pós-entrega (joystick, tuning do elevador, calibração, curva do ladrão, score persistente) |
-| `docs/` | Specs de design, planos, relatório de alterações + screenshots antes/depois |
+| `docs/` | Specs de design, planos, relatório de alterações, previews e screenshots antes/depois — inclui o histórico versionado das iterações do policial (`docs/preview-policial-*.html`, `docs/preview-personagens-*.html`, `docs/screenshots/policial-*.png` e `docs/references/`) |
+| `tests/tmp-*` | Scripts exploratórios versionados das iterações de arte do policial (não fazem parte da suíte Playwright) |
 
 ## Notas técnicas
 

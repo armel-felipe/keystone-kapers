@@ -1,0 +1,151 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<title>Preview v3 — Policial e Ladrão (definição 32-bit, matriz 24×44)</title>
+<style>
+ body{background:#0e1a24;color:#f0f0f0;font-family:system-ui,sans-serif;margin:24px}
+ h1{font-size:22px} h2{color:#f0c020;margin-top:32px}
+ .note{max-width:980px;line-height:1.55;color:#b8b8c8}
+ .row{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-end;margin:12px 0}
+ .card{text-align:center;background:#101014;border:1px solid #3a3a4a;padding:10px;border-radius:8px}
+ .card p{margin:6px 0 0;font-size:12px;color:#8ab0ff}
+ canvas{image-rendering:pixelated;background:#1a3242;border-bottom:4px solid #f0c020}
+</style></head><body>
+<h1>Preview v3 — Policial e Ladrão (definição 32-bit, matriz 24×44)</h1>
+<p class="note">Mesma grade (24×44; agachado 24×22), com a linguagem da era 32-bit: <b>banding
+deliberado</b> (luz/meio/sombra por material) com <b>transições dithered</b> (xadrez de 2 tons nas
+fronteiras entre bandas), <b>contorno de 1 px</b> na silhueta e detalhe real (sobrancelhas, dobras,
+botões, cinto, nó do saco, sola do tênis). Nada aqui foi escrito em <code>kk.html</code> — é proposta
+para avaliação. Cada carta em scale 8.</p>
+<h2>Policial — idle</h2>
+<div class="row" id="off-idle"></div>
+<h2>Ladrão — idle</h2>
+<div class="row" id="th-idle"></div>
+<script>
+/* MAT v3: rampas de 10 tons (índices 0–6 = tons atuais; 7–9 = transição p/ dithering). */
+const MAT={
+  navy:  ['#0c0620','#0a0f30','#112288','#2244cc','#4477ee','#8ab0ff','#ccd6ff','#1a3aaa','#3355dd','#6699ff'],
+  metal: ['#0a0812','#101014','#181818','#3a3a4a','#999999','#c8c8d8','#e8e2d4','#282830','#666670','#b0b0bc'],
+  ivory: ['#5c5c7a','#8a8a98','#b8b8c8','#f0f0f0','#ffffff','#fffcf0','#fff3d9','#d8d8e8','#e8e8f0','#fffdf0'],
+  wood:  ['#241016','#3a1c0e','#5c2c14','#884422','#b06a34','#d99a5b','#ffd9a3','#773318','#99552a','#c88040'],
+  gold:  ['#4e3a0e','#7a5210','#b08010','#f0c020','#ffe066','#fff7c0','#fffbe0','#d9a018','#f0d040','#ffe880'],
+  skin:  ['#5e4448','#8a5a3a','#c89060','#f0c090','#ffd9b0','#ffe9cc','#fff5e4','#d9a070','#e8b080','#f0c8a0'],
+  accent:['#3a0a20','#5c0f1a','#881122','#cc2233','#ff5566','#ff7766','#ff9988','#aa1a2a','#dd3344','#ff4455'],
+};
+/* CPAL v3: chaves → rampa MAT. Novas chaves de transição: 8/9/0 (navy), A/B (skin), t/q (wood). */
+const CPAL={
+  '1':MAT.navy[0],'2':MAT.navy[1],'3':MAT.navy[2],'4':MAT.navy[3],'5':MAT.navy[4],'6':MAT.navy[6],'7':MAT.navy[5],
+  '8':MAT.navy[7],'9':MAT.navy[8],'0':MAT.navy[9],
+  'g':MAT.gold[2],'y':MAT.gold[3],'G':MAT.gold[4],'d':MAT.gold[1],'u':MAT.gold[5],'U':MAT.gold[6],
+  's':MAT.skin[2],'S':MAT.skin[3],'A':MAT.skin[4],'B':MAT.skin[5],'H':MAT.skin[1],'C':MAT.skin[7],'D':MAT.skin[8],
+  'k':MAT.metal[0],'m':MAT.metal[1],'M':MAT.metal[2],'z':MAT.metal[3],'x':MAT.metal[4],'X':MAT.metal[5],
+  'w':MAT.ivory[0],'W':MAT.ivory[1],'i':MAT.ivory[2],'I':MAT.ivory[3],'o':MAT.ivory[4],'O':MAT.ivory[5],'Q':MAT.ivory[6],
+  'r':MAT.accent[0],'R':MAT.accent[1],'e':MAT.accent[2],'E':MAT.accent[3],'a':MAT.accent[4],'F':MAT.accent[6],'P':MAT.accent[5],
+  'p':MAT.wood[2],'b':MAT.wood[3],'v':MAT.wood[4],'V':MAT.wood[5],'J':MAT.wood[1],'q':MAT.wood[7],'t':MAT.wood[8],
+};
+/* Matrizes v3: banding + transições dithered; contorno de 1 px; detalhe em rosto/roupa. */
+const SPR={
+officer:{
+idle:[
+".......1111111111.......",
+".......1777777771.......",
+".......1898898841.......",
+"......11133yy33111......",
+".......1SSSSSSSS1.......",
+".......1SSHHSSSS1.......",
+".......1SSSSkS81s.......",
+".......1HSSSSSSs1.......",
+".......1SSSSSSH81.......",
+".......1SSSSSSS81.......",
+"........1SSSS81.........",
+".........1sSS81.........",
+"......111444y44111......",
+"......134444555444......",
+"......1ggg44455444......",
+"......1gy344455444......",
+".....313244yy55444......",
+".....31324445554444.....",
+".....3132y445554444.....",
+".....31324445551444.....",
+".....313244gg551444.....",
+".....313244g3551444.....",
+".....31324445551444.....",
+".....3132y445551444.....",
+".....S1324445551SS4.....",
+".....S1333333351SS4.....",
+".....31kkkkkkykk444.....",
+"......1222222231........",
+".......333...444........",
+".......333...444........",
+".......333...444........",
+".......333...444........",
+".......333...444........",
+".......333...444........",
+".......333...444........",
+".......333...444........",
+".......333...444........",
+".......333...444........",
+".......333...444........",
+".......333...444........",
+".......mkkkk.mkkkk......",
+".......kkkkk.kkkkk......",
+],
+},
+thief:{
+idle:[
+".......errrrrrrr........",
+"......e.rEEEEEEr........",
+"........rEEaaEEr........",
+".......rEEEEEEEr........",
+".......rSSSSSSSSr........",
+".......rSSkSSSSSr........",
+".......rSSSSSS81s........",
+".......rHSSSSSSr..........",
+".......rSSSSSSH8r.........",
+".......rSSSSSSS8r.........",
+"........rSSSS8r............",
+".........rsSS8r.............",
+"......rrIIyIIrrr............",
+"......EEEIIIIIoIII..........",
+"......EEEEEEEeaIII..........",
+"......EEEIIIIIoIII..........",
+".....EEEEEEEEeaIII..........",
+".....EEEEIIIIIoIIII.........",
+".....EEEEEEEEeaIIII.........",
+".....EEEIIIyIIorIII.........",
+"..yGyEEEEEEEEearIII.........",
+".pPPbEEEIIIIIIorIII.........",
+".pPPbEEEEEErEaarIII.........",
+".pJPbEEEIIIIIIorIII.........",
+".pPPbSSEEEEEEearSSI.........",
+".pPPbSSEIIIIIIorSSI.........",
+".pPPbEEEWWWWWor.III.........",
+"..ppp.rkkkkkkykk.............",
+"......rMMMMMMzzz.............",
+".......MMM...zzz..............",
+".......MMM...zzz..............",
+".......MMM...zzz..............",
+".......MMM...zzz..............",
+".......MMM...zzz..............",
+".......MMM...zzz..............",
+".......MMM...zzz..............",
+".......MMM...zzz..............",
+".......MMM...zzz..............",
+".......iii...iii..............",
+".......iii...iii..............",
+".......MMM...zzz..............",
+".......IIIEE.IIIEE............",
+".......EEEEE.EEEEE............",
+],
+},
+};
+function draw(el, grid, label, big=true){
+  const d=document.createElement('div'); d.className='card';
+  const cv=document.createElement('canvas'); cv.width=24; cv.height=grid.length;
+  const s=big?8:6; cv.style.width=(24*s)+'px'; cv.style.height=(grid.length*s)+'px';
+  const ctx=cv.getContext('2d');
+  grid.forEach((row,y)=>{ [...row].forEach((ch,x)=>{ if(ch!=='.'&&CPAL[ch]){ctx.fillStyle=CPAL[ch]; ctx.fillRect(x,y,1,1);} }); });
+  const p=document.createElement('p'); p.textContent=label;
+  d.append(cv,p); el.append(d); return cv;
+}
+draw(document.getElementById('off-idle'), SPR.officer.idle, 'policial idle v3 (24×44)');
+draw(document.getElementById('th-idle'), SPR.thief.idle, 'ladrão idle v3 (24×44)');
+</script></body></html>

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Comparativo — Policial idle: atual vs 32-bit</title>
+<style>
+  body{background:#0e1a24;color:#f0f0f0;font-family:system-ui,sans-serif;margin:24px}
+  h1{font-size:20px} h2{color:#f0c020;font-size:16px;margin-top:24px}
+  .row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start;margin:12px 0}
+  .card{text-align:center;background:#101014;border:1px solid #3a3a4a;padding:12px;border-radius:8px}
+  .card p{margin:8px 0 0;font-size:13px;color:#8ab0ff;max-width:220px}
+  canvas{image-rendering:pixelated;background:#1a3242}
+  .note{max-width:900px;line-height:1.6;color:#b8b8c8;font-size:14px}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;margin:8px 0}
+  .sw{display:flex;align-items:center;gap:6px;font-size:12px;color:#b8b8c8}
+  .sw i{width:14px;height:14px;display:inline-block;border:1px solid #000}
+</style></head><body>
+<h1>Policial idle — atual vs. 32-bit (dithering real)</h1>
+<p class="note">Esquerda: matriz atual do jogo. Direita: versão melhorada com <b>dithering Bayer 2×2 real</b>
+(183 px alterados, 17.3%). O xadrez de 2 tons existe nos dados — não é fachada.</p>
+<div class="row">
+  <div class="card"><canvas id="old"></canvas><p><b>ATUAL</b> (kk.html) — blocos chapados, transições abruptas</p></div>
+  <div class="card"><canvas id="new"></canvas><p><b>32-BIT</b> — gradiente de luz ditherado, distintivo, botões, fivela, boca, volume nas pernas</p></div>
+  <div class="card"><canvas id="diff"></canvas><p><b>DIFERENÇAS</b> — pixels alterados em cor, inalterados esmaecidos</p></div>
+</div>
+<h2>O que mudou (técnicas reais)</h2>
+<div class="legend">
+  <div class="sw"><i style="background:#4477ee"></i>'5' luz</div>
+  <div class="sw"><i style="background:#2244cc"></i>'4' médio</div>
+  <div class="sw"><i style="background:#112288"></i>'3' sombra</div>
+  <div class="sw"><i style="background:#0a0f30"></i>'2' sombra profunda</div>
+  <div class="sw"><i style="background:#f0c020"></i>'y' ouro</div>
+  <div class="sw"><i style="background:#ffe066"></i>'G' ouro luz</div>
+</div>
+<p class="note">
+1. <b>Torso</b>: gradiente vertical de luz (sup-esq) com dithering Bayer — antes bloco chapado '4'.<br>
+2. <b>Distintivo</b>: losango 3×3 de ouro no peito (antes: ouro espalhado sem forma).<br>
+3. <b>Botões</b>: fileira central (linhas 19, 22).<br>
+4. <b>Fivela</b>: 'yGy' centralizada no cinto (antes: ouro órfão descentralizado).<br>
+5. <b>Boca</b>: 1 px de sombra no rosto (linha 9).<br>
+6. <b>Pernas</b>: volume lateral (luz à esquerda, sombra à direita) com dithering — antes chapado.
+</p>
+<script>
+const OLD=[".......1111111111.......",".......1555555551.......",".......1444774441.......","......11133yy33111......",".......1SSSSSSSS1.......",".......1SSHHSSSS1.......",".......1SSSSkS81s.......",".......1HSSSSSSs1.......",".......1SSSSSSH81.......",".......1SSSSSSS81.......","........1SSSS81.........",".........1sSS81.........","......111444y44111......","......134444555444......","......1ggg44455444......","......1gy344455444......",".....313244yy55444......",".....31324445554444.....",".....3132y445554444.....",".....31324445551444.....",".....313244gg551444.....",".....313244g3551444.....",".....31324445551444.....",".....3132y445551444.....",".....S1324445551SS4.....",".....S1333333351SS4.....",".....31kkkkkkykk444.....","......1222222231........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......333...444........",".......mkkkk.mkkkk......",".......kkkkk.kkkkk......"];
+const NEW=[".......1111111111.......",".......1555555551.......",".......1444GG4441.......","......11133yy33111......",".......1SSSSSSSS1.......",".......1HHHSHHSH1.......",".......1Ho1S1oSH1.......",".......1HSSSSSSH1.......",".......1HSSSSSSH1.......",".......1SSSsSSSS1.......","........1SSSS81.........",".........1sSS81.........","......1Gy444y44yG1......","......1y2555555yy4......","......155255554444......","......15y245444444......",".....51yGy24444414......",".....515y5244444143.....",".....51554424444133.....",".....514444y2441133.....",".....41444442331133.....",".....41444443231133.....",".....414443y3231133.....",".....41443333321133.....",".....y1324445521SSy.....",".....y1333333351SSy.....",".....31kkkyGykkk444.....","......1222222231........",".......d33...43d........",".......d33...43d........",".......d33...43d........",".......d33...43d........",".......d33...43d........",".......d33...43d........",".......d32...23d........",".......d32...23d........",".......d33...43d........",".......d33...43d........",".......d33...43d........",".......d33...43d........",".......d33...43d........",".......d33...43d........",".......mkkkk.mkkkk......",".......kkkkk.kkkkk......"];
+const CPAL={"1":"#0c0620","2":"#0a0f30","3":"#112288","4":"#2244cc","5":"#4477ee","6":"#ccd6ff","7":"#8ab0ff","8":"#ffd9b0","9":"#ffe9cc","g":"#b08010","y":"#f0c020","G":"#ffe066","d":"#7a5210","u":"#fff7c0","U":"#fffbe0","s":"#c89060","S":"#f0c090","H":"#8a5a3a","k":"#0a0812","m":"#101014","M":"#181818","z":"#3a3a4a","x":"#999999","X":"#c8c8d8"};
+function draw(id, grid, dimUnchanged, base){
+  const cv=document.getElementById(id); const H=grid.length, W=grid[0].length, S=8;
+  cv.width=W*S; cv.height=H*S; const ctx=cv.getContext('2d');
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const ch=grid[y][x];
+    if(ch==='.'){continue;}
+    let col=CPAL[ch];
+    if(dimUnchanged && base[y][x]===ch){ // inalterado → esmaece
+      ctx.fillStyle='rgba(120,120,140,0.25)';
+    } else { ctx.fillStyle=col; }
+    ctx.fillRect(x*S,y*S,S,S);
+  }
+}
+draw('old',OLD,false);
+draw('new',NEW,false);
+draw('diff',NEW,true,OLD);
+</script>
+</body></html>

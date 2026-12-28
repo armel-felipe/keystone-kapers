@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Policial idle — sprite procedural</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    background: #0e1a24;
+    color: #f0f0f0;
+    font: 13px/1.4 system-ui, sans-serif;
+  }
+  main { width: min(100% - 32px, 640px); }
+  h1 { margin: 0 0 5px; font-size: 18px; }
+  p { margin: 0 0 16px; color: #aeb9c7; }
+  .stage {
+    min-height: 500px;
+    display: grid;
+    place-items: center;
+    border: 1px solid #314653;
+    background: #1a3242;
+  }
+  .views { display: flex; align-items: end; justify-content: center; gap: 44px; padding: 30px 16px 22px; }
+  figure { margin: 0; display: grid; justify-items: center; gap: 10px; }
+  canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  #large { width: 224px; height: 352px; }
+  #game { width: 28px; height: 44px; }
+  figcaption { color: #d2d8e0; font-size: 11px; text-align: center; }
+  @media (max-width: 420px) {
+    .stage { min-height: 420px; }
+    .views { gap: 25px; }
+    #large { width: 196px; height: 308px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Policial · idle</h1>
+  <p>Sprite 2D procedural · matriz 28 × 44 · altura de gameplay mantida</p>
+  <section class="stage" aria-label="Preview do policial em fundo de gameplay">
+    <div class="views">
+      <figure>
+        <canvas id="large" width="28" height="44" role="img" aria-label="Policial pixel art ampliado"></canvas>
+        <figcaption>ampliação 8×</figcaption>
+      </figure>
+      <figure>
+        <canvas id="game" width="28" height="44" role="img" aria-label="Policial na escala de jogo"></canvas>
+        <figcaption>escala 1×</figcaption>
+      </figure>
+    </div>
+  </section>
+</main>
+<script>
+const CPAL = {
+  "1":"#0c0620","2":"#0a0f30","3":"#112288","4":"#2244cc","5":"#4477ee","6":"#ccd6ff","7":"#8ab0ff",
+  "g":"#b08010","y":"#f0c020","G":"#ffe066","d":"#7a5210",
+  "s":"#c89060","S":"#f0c090","H":"#8a5a3a","8":"#ffd9b0","9":"#ffe9cc","o":"#fff5e4",
+  "k":"#0a0812","m":"#101014","M":"#181818","z":"#3a3a4a","x":"#999999","X":"#c8c8d8"
+};
+const sprite = [
+  "..........1111111...........",
+  ".........15777744111........",
+  ".........455555Gg54111......",
+  "........1555555gg54111......",
+  "........4444444444444111....",
+  "......13331111111133333333..",
+  ".........1HHSSSSSS1.........",
+  ".........1HHHS8888S1........",
+  "..........HHSS818981........",
+  "..........HHS888899S1.......",
+  "..........1HS88888S11.......",
+  "...........HHH8811H1........",
+  "...........1333331..........",
+  "............yy3yy1..........",
+  "........GGg1111111Gg........",
+  "........11577754441111......",
+  ".......1415555555331411.....",
+  ".......141Gyy5G55334451.....",
+  "......1341ddd44442231541....",
+  "......13437444y45z231441....",
+  "......1313444444zz231141....",
+  "......14134444y3zz231111....",
+  "......yyy444444333331yyy....",
+  ".......SS442222224441SS.....",
+  ".......HS444444444411SH.....",
+  "........MMMMMkGGGgkkkk......",
+  "........kkkkkkgkkgkkkk......",
+  "........kkkkkkggggMMMM......",
+  ".........11111.111111.......",
+  ".........dy444.333331.......",
+  ".........dG544.353331.......",
+  ".........dG544.353331.......",
+  ".........dy422.333221.......",
+  ".........dy422.333221.......",
+  ".........dy222.353221.......",
+  ".........dy222.353221.......",
+  "........1d2221.333331.......",
+  "........14224..133333.......",
+  "........11111...111111......",
+  "........MMM1....MMM1........",
+  "........MzzMM...MzzMM1......",
+  ".......1MMMMMM..MMMMMM1.....",
+  ".......1111111..1111111.....",
+  ".......kkkkkkk..kkkkkkk....."
+];
+
+if(sprite.length!==44||sprite.some(row=>row.length!==28)) throw new Error("Sprite fora do grid 28×44");
+for(const id of ["large","game"]) {
+  const canvas=document.getElementById(id),ctx=canvas.getContext("2d");
+  sprite.forEach((row,y)=>[...row].forEach((ch,x)=>{
+    if(ch!=="."){ctx.fillStyle=CPAL[ch];ctx.fillRect(x,y,1,1);}
+  }));
+}
+</script>
+</body>
+</html>

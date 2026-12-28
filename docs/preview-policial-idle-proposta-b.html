@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proposta B — Policial idle</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #0e1a24;
+    --card: #101014;
+    --line: #3a3a4a;
+    --text: #f0f0f0;
+    --muted: #b8b8c8;
+    --blue: #8ab0ff;
+    --gold: #f0c020;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 28px;
+    background: var(--page);
+    color: var(--text);
+    font: 15px/1.55 system-ui, sans-serif;
+  }
+  main { max-width: 1040px; margin: 0 auto; }
+  h1 { margin: 0 0 8px; font-size: clamp(22px, 4vw, 32px); line-height: 1.15; }
+  h2 { margin: 28px 0 10px; color: var(--gold); font-size: 16px; }
+  p { margin: 0; }
+  .intro { max-width: 790px; color: var(--muted); }
+  .eyebrow {
+    margin-bottom: 8px;
+    color: var(--gold);
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+  }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    align-items: start;
+    gap: 16px;
+    margin-top: 22px;
+  }
+  .card {
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--card);
+    text-align: center;
+  }
+  .card h2 { margin: 0 0 10px; color: var(--text); font-size: 14px; }
+  .art {
+    display: grid;
+    min-height: 300px;
+    place-items: center;
+    overflow: hidden;
+    border: 1px solid #263c49;
+    background: #1a3242;
+  }
+  canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  .caption { margin: 10px auto 0; max-width: 230px; color: var(--blue); font-size: 12px; }
+  .scale-row { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }
+  .scale-label { color: var(--muted); font-size: 11px; text-align: left; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; }
+  .swatch { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .swatch i { width: 13px; height: 13px; border: 1px solid #0008; }
+  .notes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .note { padding: 12px 14px; border-left: 2px solid var(--gold); background: #121e28; color: var(--muted); }
+  .note b { display: block; margin-bottom: 3px; color: var(--text); }
+  .foot { margin-top: 24px; color: #8d99a8; font-size: 12px; }
+  @media (max-width: 520px) {
+    body { padding: 18px 14px; }
+    .art { min-height: 265px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">Estudo visual · sprite 24 × 44</p>
+  <h1>Policial idle — proposta B</h1>
+  <p class="intro">Em vez de pôr mais textura na mesma matriz, esta versão refaz a leitura do personagem: boné com aba e distintivo, ombros mais firmes, casaco com insígnias e uma base de pernas menos “coluna”. Preview independente; o jogo não foi alterado.</p>
+
+  <section class="cards" aria-label="Comparação entre sprite atual e proposta">
+    <article class="card">
+      <h2>Atual</h2>
+      <div class="art"><canvas id="oldLarge" aria-label="Sprite atual do policial, ampliado"></canvas></div>
+      <p class="caption">A matriz vigente, no mesmo grid e na mesma escala de comparação.</p>
+      <div class="scale-row"><canvas id="oldSmall" aria-label="Sprite atual do policial em escala de jogo"></canvas><span class="scale-label">escala<br>2×</span></div>
+    </article>
+    <article class="card">
+      <h2>Proposta B · silhueta primeiro</h2>
+      <div class="art"><canvas id="newLarge" aria-label="Nova proposta de sprite idle para o policial, ampliada"></canvas></div>
+      <p class="caption">Mais presença no tronco, leitura lateral e detalhes agrupados por material.</p>
+      <div class="scale-row"><canvas id="newSmall" aria-label="Nova proposta em escala de jogo"></canvas><span class="scale-label">escala<br>2×</span></div>
+    </article>
+  </section>
+
+  <h2>O que muda nesta direção</h2>
+  <div class="notes">
+    <div class="note"><b>Silhueta</b>O boné tem aba marcada; o tronco alarga nos ombros e afunila na cintura.</div>
+    <div class="note"><b>Leitura em poucos pixels</b>Distintivo, botões e fivela são formas agrupadas, não pontos dourados dispersos.</div>
+    <div class="note"><b>Volume com intenção</b>Faixas de luz, meio-tom e sombra seguem boné, casaco e pernas; sem xadrez como textura dominante.</div>
+  </div>
+  <h2>Paleta do projeto</h2>
+  <div class="swatches" aria-label="Cores usadas">
+    <span class="swatch"><i style="background:#0c0620"></i>contorno</span>
+    <span class="swatch"><i style="background:#112288"></i>marinho sombra</span>
+    <span class="swatch"><i style="background:#2244cc"></i>marinho base</span>
+    <span class="swatch"><i style="background:#4477ee"></i>marinho luz</span>
+    <span class="swatch"><i style="background:#f0c020"></i>ouro</span>
+    <span class="swatch"><i style="background:#f0c090"></i>pele</span>
+  </div>
+  <p class="foot">Render de avaliação, não integrado ao sprite de gameplay. O grid mantém 24 × 44 px para respeitar a altura atual de colisão.</p>
+</main>
+<script>
+const CPAL = {
+  "1":"#0c0620","2":"#0a0f30","3":"#112288","4":"#2244cc","5":"#4477ee","6":"#ccd6ff","7":"#8ab0ff",
+  "g":"#b08010","y":"#f0c020","G":"#ffe066","d":"#7a5210","u":"#fff7c0","U":"#fffbe0",
+  "s":"#c89060","S":"#f0c090","H":"#8a5a3a","8":"#ffd9b0","9":"#ffe9cc",
+  "k":"#0a0812","m":"#101014","M":"#181818","z":"#3a3a4a","x":"#999999","X":"#c8c8d8"
+};
+const OLD = [
+  ".......1111111111.......",".......1555555551.......",".......1444774441.......",
+  "......11133yy33111......",".......1SSSSSSSS1.......",".......1SSHHSSSS1.......",
+  ".......1SSSSkS81s.......",".......1HSSSSSSs1.......",".......1SSSSSSH81.......",
+  ".......1SSSSSSS81.......","........1SSSS81.........",".........1sSS81.........",
+  "......111444y44111......","......134444555444......","......1ggg44455444......",
+  "......1gy344455444......",".....313244yy55444......",".....31324445554444.....",
+  ".....3132y445554444.....",".....31324445551444.....",".....313244gg551444.....",
+  ".....313244g3551444.....",".....31324445551444.....",".....3132y445551444.....",
+  ".....S1324445551SS4.....",".....S1333333351SS4.....",".....31kkkkkkykk444.....",
+  "......1222222231........",".......333...444........",".......333...444........",
+  ".......333...444........",".......333...444........",".......333...444........",
+  ".......333...444........",".......333...444........",".......333...444........",
+  ".......333...444........",".......333...444........",".......333...444........",
+  ".......333...444........",".......333...444........",".......333...444........",
+  ".......mkkkk.mkkkk......",".......kkkkk.kkkkk......"
+];
+
+function makeProposal() {
+  const grid = Array.from({length:44}, () => Array(24).fill("."));
+  const put = (y,x,shape) => [...shape].forEach((ch,i) => { if (x+i < 24) grid[y][x+i] = ch; });
+  // Boné de copa baixa, faixa azul clara e aba projetada.
+  put(0,9,"111111");
+  put(1,8,"155555551");
+  put(2,7,"1557777551");
+  put(3,6,"111111111111");
+  put(4,7,"12222222221");
+  put(2,12,"yG");
+
+  // Face ligeiramente virada: cabelo e sombra definem o perfil sem microtextura.
+  put(5,7,"1HHHHHHHH1");
+  put(6,6,"1SSSSSSSS1");
+  put(7,6,"1S9SSSSS81");
+  put(8,6,"1SSkSSSS81");
+  put(9,6,"1SSSSSSS81");
+  put(10,7,"1HSSSSS1");
+  put(11,8,"1SSSS1");
+  put(12,9,"1ss1");
+  put(13,9,"1SS1");
+
+  // Casaco mais ajustado ao corpo: ombro, peito e cintura têm larguras distintas.
+  put(14,9,"111111");
+  put(15,7,"1111111111");
+  put(16,6,"155555555551");
+  put(17,6,"144444444441");
+  put(18,6,"144444444441");
+  put(19,6,"144444444441");
+  put(20,6,"144444444441");
+  put(21,7,"14444444441");
+  put(22,7,"14444444441");
+  put(23,7,"11111111111");
+  put(24,8,"1222222221");
+
+  // Um braço cai ao lado; o outro dobra até a fivela, quebrando a pose simétrica.
+  put(16,5,"11");
+  put(17,4,"133");
+  put(18,4,"133");
+  put(19,4,"133");
+  put(20,4,"133");
+  put(21,4,"133");
+  put(22,4,"1S8");
+  put(16,17,"11");
+  put(17,17,"13");
+  put(18,17,"13");
+  put(19,16,"133");
+  put(20,15,"133");
+  put(21,14,"144");
+  put(22,14,"1S8");
+
+  // Insígnia e botões ficam no plano claro do casaco; bolso/rádio em sombra.
+  put(17,8,"gyG");
+  put(18,9,"yGy");
+  put(19,10,"g");
+  put(17,12,"y");
+  put(19,12,"G");
+  put(21,12,"y");
+  put(20,15,"333");
+  put(21,15,"3zX");
+
+  // Fivela e bainha.
+  put(23,7,"1kkkkGykkkk1");
+  put(24,8,"1222222221");
+
+  // Calças em duas pernas, com variação nos joelhos e faixas de luz curtas.
+  const legs = [
+    "1131..1131","1331..1331","1341..1331","1341..1341",
+    "1331..1341","1331..1341","1341..1331","1341..1331",
+    "1331..1341","1331..1341","1331..1331","1331..1331",
+    "1331..1331"
+  ];
+  legs.forEach((line,i)=>put(25+i,8,line));
+  put(38,7,"1111...1111");
+  put(39,7,"1mkk1...1mkk1");
+  put(40,7,"1kkkk1...1kkkk1");
+  put(41,7,"1kkkk1...1kkkk1");
+  put(42,7,"1kkkk1...1kkkk1");
+  put(43,6,"111111...111111");
+
+  return grid.map(row=>row.join(""));
+}
+const NEW = makeProposal();
+
+function draw(id,grid,scale) {
+  const canvas=document.getElementById(id);
+  canvas.width=24; canvas.height=44;
+  canvas.style.width=(24*scale)+"px";
+  canvas.style.height=(44*scale)+"px";
+  const ctx=canvas.getContext("2d");
+  ctx.clearRect(0,0,24,44);
+  grid.forEach((row,y)=>[...row].forEach((ch,x)=>{
+    if(ch!=="." && CPAL[ch]) { ctx.fillStyle=CPAL[ch]; ctx.fillRect(x,y,1,1); }
+  }));
+}
+if (OLD.length!==44 || OLD.some(row=>row.length!==24)) throw new Error("Matriz atual inválida");
+if (NEW.length!==44 || NEW.some(row=>row.length!==24)) throw new Error("Matriz da proposta inválida");
+draw("oldLarge",OLD,6);
+draw("oldSmall",OLD,2);
+draw("newLarge",NEW,6);
+draw("newSmall",NEW,2);
+</script>
+</body>
+</html>
