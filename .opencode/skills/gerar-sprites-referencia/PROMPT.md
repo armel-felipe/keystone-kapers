@@ -15,7 +15,19 @@ referência fornecida, seguindo rigorosamente a skill:
 Antes de qualquer ação, leia o SKILL.md inteiro e os arquivos de referência indicados nele.
 
 REFERÊNCIA FORNECIDA:
-  <CAMINHO_DA_REFERENCIA>
+  <CAMINHO_DA_REFERENCIA_OU_ANEXO>
+
+COMO TRATAR A IMAGEM ANEXADA (leia antes de tudo)
+- Se o ambiente mostrar o caminho do arquivo anexado (ex.: "Attached file: /Users/.../ladrao.png"),
+  use esse caminho como <REF> nos comandos abaixo. Se ele tiver espaços, use aspas.
+- Se a imagem foi colada no chat mas você NÃO recebeu um caminho de arquivo acessível, os scripts
+  Python não conseguem lê-la diretamente. Nesse caso:
+  1. tente salvar/copiar a imagem anexada para docs/references/ladrao-referencia.png usando suas
+     ferramentas;
+  2. se não conseguir acessar os bytes da imagem, PARE e peça ao usuário:
+     "Salve a imagem em docs/references/ladrao-referencia.png e me confirme o caminho."
+- Só use visão de imagem para INSPECIONAR debug_layout.png e preview.png; a extração é sempre feita
+  pelo script a partir do arquivo em disco (não desenhe a partir da imagem “de cabeça”).
 
 OBJETIVO
 Gerar sprites fiéis à referência (1 herói, 4 vistas, idle ×6, andar ×6, correr ×6,
@@ -33,9 +45,10 @@ REGRAS INEGOCIÁVEIS
    rodadas por ajuste). Não “conserte” cortando pixels na mão.
 
 PASSO A PASSO
-1) Rode a detecção da ficha (da raiz do projeto):
+1) Defina o caminho do arquivo da referência e rode a detecção da ficha (da raiz do projeto):
+   REF="<CAMINHO_DA_REFERENCIA_OU_ANEXO>"
    python3 .opencode/skills/gerar-sprites-referencia/scripts/sprite_pipeline.py detect \
-     --ref "<CAMINHO_DA_REFERENCIA>" --out runs/ladrao-referencia
+     --ref "$REF" --out runs/ladrao-referencia
 
 2) Abra e inspecione runs/ladrao-referencia/debug_layout.png. Confira se as 6 faixas são
    views (4), idle (6), walk (6), run (6), crouch (6) e interact (6), e se cada retângulo

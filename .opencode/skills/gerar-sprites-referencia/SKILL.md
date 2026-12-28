@@ -33,7 +33,14 @@ rodar os comandos, inspecionar os resultados e respeitar os portões de qualidad
 
 ## Entradas e saídas
 
-- **Entrada mínima:** caminho da imagem de referência do ladrão (ex.: `docs/references/ladrao-referencia.png`).
+- **Entrada mínima:** a imagem de referência do ladrão **como arquivo em disco**. Se o usuário colar
+  a imagem no chat, primeiro materialize-a em arquivo:
+  - se o ambiente exibir um caminho de anexo (ex.: `Attached file: /.../ladrao.png`), use esse caminho;
+  - se não houver caminho acessível, tente salvar a imagem em `docs/references/ladrao-referencia.png`;
+  - se não conseguir acessar os bytes da imagem, pare e peça ao usuário para salvar o arquivo nesse
+    caminho. Os scripts não conseguem ler uma imagem que existe apenas como pixel no chat.
+  A visão de imagem serve para **inspecionar** `debug_layout.png` e `preview.png`; a extração é sempre
+  feita pelo script a partir do arquivo em disco.
 - **Diretório de trabalho sugerido:** `runs/ladrao-referencia/` (não versionar artefatos intermediários
   de teste; a prévia/screenshot final vai para `docs/`).
 - **Saídas obrigatórias antes da aprovação:**
