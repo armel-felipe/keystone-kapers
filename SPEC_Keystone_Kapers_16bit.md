@@ -242,7 +242,7 @@ Escadas: degraus com superfície estriada, laterais metálicas, corrimão em mov
 
 | Elemento | Desenho e animação mínima |
 |---|---|
-| Policial | Silhueta humana estilizada lateral, boné, uniforme azul, distintivo, cinto, botas; idle ×6, corrida ×6, salto/subida/queda, agachado, impacto e captura. **Aprovado v1.5.0:** grid 22×44 (agachado 22×22), pixel art em cor livre (`OPAL`, 36 cores em rampas por material), quadril contínuo e rosto de perfil 3/4 |
+| Policial | Silhueta humana estilizada lateral, boné, uniforme azul, distintivo, cinto, botas; idle ×6, corrida ×6, salto/subida/queda, agachado, impacto e captura. **Aprovado v1.5.0:** grid 22×44 (agachado 22×22), pixel art em cor livre (`OPAL`, 36 cores em rampas por material), quadril contínuo e rosto de perfil 3/4. **Atualizado v1.5.1:** sprites extraídos da referência anexada (`OPAL`, 33 cores), largura 20–33 px conforme a pose, altura 44 px em pé e 22 px agachado; vistas 4 direções, idle/andar/correr/agachar/interagir ×6 |
 | Ladrão | Camisa listrada, máscara/boné e saco; corrida 6–8 quadros, inversão, espera, viagem, embarque; postura diferente do policial |
 | Carrinho | Cesto aramado, cabo, estrutura metálica, quatro rodas sugeridas, reflexo e rotação das rodas |
 | Bola | Esfera com gomos coloridos, iluminação, rotação e sombra proporcional à altura |

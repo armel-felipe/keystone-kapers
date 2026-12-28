@@ -60,6 +60,25 @@ node tests/gp-probe.js  # ferramenta de diagnóstico de gamepad (layout real do 
 Os testes dirigem o jogo por hooks determinísticos (`window.KK.test`: seed, freeze/step, probes de nível/vidas/estado,
 `gamepadMap`/`pollGamepad`/`startCalo`) — afirmam comportamento real, sem mocks.
 
+**Prévia do policial (v1.5.1):** para regerar a folha de aprovação e o screenshot:
+
+```sh
+python3 tests/build-policial-referencia-preview.py   # docs/preview-policial-referencia.html
+node tests/import-officer-referencia.js              # aplica a prévia aprovada em kk.html
+node tests/screenshot-preview-referencia.js          # docs/screenshots/policial-referencia-preview.png
+```
+
+## Deploy
+
+O jogo é publicado como arquivo único `kk.html` — não há build. Em produção, o Caddy do host
+(alias SSH local `VPS`, container `casa-girassois-caddy-1`) serve `/opt/casa-girassois/site`; o jogo
+fica em `/opt/casa-girassois/site/armelfelipe/kk/index.html`:
+
+```sh
+scp kk.html VPS:/opt/casa-girassois/site/armelfelipe/kk/index.html
+curl -s https://armelfelipe.com.br/kk/ | grep -o "KK_VERSION='[^']*'"
+```
+
 ## Estrutura
 
 | Arquivo | Descrição |
@@ -77,14 +96,16 @@ Os testes dirigem o jogo por hooks determinísticos (`window.KK.test`: seed, fre
 
 - **Determinismo:** RNG semeado (mulberry32) + relógio congelável → testes reprodutíveis.
 - **Buffer 640×480** escalado com `image-rendering: pixelated`.
-- **Policial 22×44** (v1.5.0, aprovado no gauntlet `policial-sheet-03`): pixel art em cor livre via paleta
-  `OPAL` (36 cores em rampas por material), idle/run ×6, quadril e rosto de perfil 3/4; importador em
-  `tests/import-officer-22.js`. O ladrão segue em 24×44 via `CPAL`/`MAT`.
+- **Policial 20–33×44** (v1.5.1, fiel à referência anexada): matrizes extraídas e limpas da referência via
+  paleta `OPAL` (33 cores em rampas por material), idle/run ×6, vistas 4 direções, andar/agachar/interagir
+  ×6; largura por quadro acompanha a pose e o agachado profundo é 19×22 (= hitbox 22). Prévia em
+  `docs/preview-policial-referencia.html`; gerador `tests/build-policial-referencia-preview.py` e
+  importador `tests/import-officer-referencia.js`. O ladrão segue em 24×44 via `CPAL`/`MAT`.
 - **Gamepad:** `gamepadMap(gp, cal)` é função pura — baseline padrão (botões 12–15 + eixos 0/1, deadzone 0.25)
   **OR** fontes calibradas; calibração guiada persistida em `localStorage['kk-gpmap:'+gamepad.id]` (schema `{v:1,map,ts}`).
 - **Chrome e gamepad:** o navegador só expõe o gamepad após interação real do usuário (clique físico/tecla) —
   por isso a calibração vive dentro do jogo, guiando o dono fase a fase.
 - Entregas marcadas pelas tags **`v1.0-16bit`** (jogo base), **`v1.1-gamepad`** (gamepad + tuning do
   elevador) e **`v1.2-calo`** (calibração de gamepad); a partir de **`v1.2.1`** vale a convenção semver +
-  tag anotada (histórico em `CHANGELOG.md`). Versão atual: **v1.5.0** (policial 22×44 em cor livre);
+  tag anotada (histórico em `CHANGELOG.md`). Versão atual: **v1.5.1** (policial fiel à referência anexada);
   aparece no rodapé da tela título.

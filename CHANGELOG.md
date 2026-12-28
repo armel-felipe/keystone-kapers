@@ -7,6 +7,24 @@ Versionamento do projeto. Convenção (a partir de **v1.2.1**): **semver** `vMAJ
 Tags anteriores à convenção usam nomeação temática (`v1.0-16bit`, `v1.1-gamepad`, `v1.2-calo`) — mantidas
 como estão (tags publicadas não são recriadas).
 
+## [v1.5.1] — 2026-12-28
+
+**Corrigido (arte — policial agora fiel à imagem de referência anexada; hitboxes e regras intactas):**
+- `SPR.officer` e `OPAL` substituídos pelas matrizes extraídas/limpas da própria referência
+  (`docs/references/policial-16bit-referencia-v2.png` + quadro 1 da corrida da imagem anexada, que na v2
+  está coberto pelo rótulo "Captura de Tela"). Paleta `OPAL` reduzida a **33 cores** por material; cinzas
+  restritos a viseira/olho/botas; sem artefatos cinzas no torso.
+- Silhueta e proporções fiéis: corpo largo, cabeça grande, boné com emblema e viseira, rosto 3/4,
+  ombreiras/botões/fivela dourados, mãos de pele e botas cheias. Largura por quadro acompanha a pose
+  (idle 20×44, andar 21–25×43, corrida 29–33×40, vistas 21–22×44); agachado profundo reduzido para
+  **19×22** (= hitbox agachado 22). Alturas e pés ancorados preservados; `idle`/`run` seguem ×6.
+- Prévia de aprovação em `docs/preview-policial-referencia.html` (autocontida) + screenshot
+  `docs/screenshots/policial-referencia-preview.png`; gerador `tests/build-policial-referencia-preview.py`,
+  importador `tests/import-officer-referencia.js`; design em
+  `docs/superpowers/specs/2026-12-28-policial-referencia-fiel-design.md`. Screenshot em jogo:
+  `docs/screenshots/kk-v1.5.1-policial-referencia.png`.
+- Sem mudança de regras, hitboxes, física, IA ou outros sprites. Suíte **58/58** verde.
+
 ## [v1.5.0] — 2026-12-28
 
 **Alterado (arte — policial redesenhado e aprovado no gauntlet `policial-sheet-03`, tamanho de hitbox mantido):**
