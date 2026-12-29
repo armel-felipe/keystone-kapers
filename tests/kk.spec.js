@@ -2164,3 +2164,161 @@ test('THS5: endGame captura score/fase antes do reset (recState)', async ({ page
   expect(r.rec.finalScore).toBe(12345); // captura ANTES do reset
   expect(r.rec.finalLevel).toBe(7);
 });
+
+/* THS3: fluxo game over com score classificatório (D1: tabela vazia → classifica) — abre o overlay
+   de nome; teclado físico digita (auto-uppercase); teclado virtual (clique) adiciona/apaga; GRAVAR
+   desabilitado vazio (D3) e ao salvar grava + destaca a nova entrada na tabela do game over. */
+test('THS3: classificou → overlay de nome; teclado físico/virtual; GRAVAR salva e destaca na tabela', async ({ page }) => {
+  await openGame(page);
+  await page.evaluate(() => {
+    const P = window.KK.test.highScoresProbe; P.clear();
+    const T = window.KK.test; T.reset(); T.freeze(true); T.setLevel(3); T.setScore(500);
+  });
+  await page.keyboard.press('Escape'); // endGame → qualifica (tabela vazia) → overlay de nome
+  const r1 = await page.evaluate(() => ({
+    state: window.KK.state,
+    open: window.KK.test.recState().open,
+    recVisible: document.getElementById('rec').style.display,
+    gravarDisabled: document.getElementById('rec-gravar').disabled,
+    slots: document.getElementById('rec-slots').children.length,
+    keys: document.querySelectorAll('#rec-kb .key').length
+  }));
+  expect(r1.state).toBe('gameover');
+  expect(r1.open).toBe(true);
+  expect(r1.recVisible).toBe('flex');
+  expect(r1.gravarDisabled).toBe(true); // D3: nome vazio → GRAVAR desabilitado
+  expect(r1.slots).toBe(10);
+  expect(r1.keys).toBe(10 + 26 + 6);    // numérica + QWERTY (10+9+7) + especiais (_ - @ ⌫ PULAR GRAVAR)
+  // teclado físico digita com auto-uppercase (D2)
+  await page.keyboard.type('ana');
+  expect(await page.evaluate(() => window.KK.test.recState().name)).toBe('ANA');
+  // teclado virtual: clique adiciona, ⌫ apaga, GRAVAR habilita
+  await page.click('[data-k="B"]');
+  expect(await page.evaluate(() => window.KK.test.recState().name)).toBe('ANAB');
+  await page.click('#rec-del');
+  expect(await page.evaluate(() => window.KK.test.recState().name)).toBe('ANA');
+  expect(await page.$eval('#rec-gravar', el => el.disabled)).toBe(false);
+  // GRAVAR: grava (nome sanitizado, fase e score capturados) e mostra a tabela com destaque
+  await page.click('#rec-gravar');
+  const r2 = await page.evaluate(() => ({
+    open: window.KK.test.recState().open,
+    rank: window.KK.test.recState().rank,
+    list: window.KK.test.highScoresProbe.list(),
+    recVisible: document.getElementById('rec').style.display,
+    tableVisible: document.getElementById('hs-table').style.display,
+    firstRow: document.querySelector('#hs-table tbody tr').textContent,
+    novo: document.querySelector('#hs-table tbody tr').className
+  }));
+  expect(r2.open).toBe(false);
+  expect(r2.rank).toBe(0);
+  expect(r2.list).toEqual([{ n: 'ANA', f: 3, s: 500 }]);
+  expect(r2.recVisible).toBe('none');
+  expect(r2.tableVisible).toBe('block');
+  expect(r2.firstRow).toContain('ANA');
+  expect(r2.novo).toBe('novo'); // entrada nova destacada (item 4)
+});
+
+/* THS3b: score NÃO classificatório (plenária, igual ao 15º — D1 exige estritamente maior) → sem
+   overlay, tabela direta no game over; PULAR fecha o overlay sem gravar (D3), tabela mostrada de
+   qualquer forma (vazia → mensagem). */
+test('THS3b: não classificou → tabela direta sem overlay; PULAR fecha sem gravar', async ({ page }) => {
+  await openGame(page);
+  await page.evaluate(() => {
+    const P = window.KK.test.highScoresProbe; P.clear();
+    for (let i = 0; i < 15; i++) P.submit('E' + i, 1, 100 + i); // 15º lugar = 100
+    const T = window.KK.test; T.reset(); T.freeze(true); T.setLevel(2); T.setScore(100); // igual ao 15º
+  });
+  await page.keyboard.press('Escape');
+  const r = await page.evaluate(() => ({
+    open: window.KK.test.recState().open,
+    recVisible: document.getElementById('rec').style.display,
+    tableVisible: document.getElementById('hs-table').style.display,
+    rows: document.querySelectorAll('#hs-table tbody tr').length,
+    rank: window.KK.test.recState().rank,
+    list: window.KK.test.highScoresProbe.list().length
+  }));
+  expect(r.open).toBe(false);
+  expect(r.recVisible).toBe('none');
+  expect(r.tableVisible).toBe('block');
+  expect(r.rows).toBe(15);
+  expect(r.rank).toBe(-1);
+  expect(r.list).toBe(15); // nada gravado
+  // PULAR: score classificatório → overlay → digita → PULAR fecha SEM gravar; tabela aparece vazia
+  await page.evaluate(() => {
+    const P = window.KK.test.highScoresProbe; P.clear();
+    const T = window.KK.test; T.reset(); T.freeze(true); T.setScore(999);
+  });
+  await page.keyboard.press('Escape');
+  await page.keyboard.type('XYZ');
+  await page.click('#rec-pular');
+  const r2 = await page.evaluate(() => ({
+    open: window.KK.test.recState().open,
+    list: window.KK.test.highScoresProbe.list().length,
+    tableVisible: document.getElementById('hs-table').style.display,
+    rows: document.querySelectorAll('#hs-table tbody tr').length,
+    firstRow: document.querySelector('#hs-table tbody tr').textContent
+  }));
+  expect(r2.open).toBe(false);
+  expect(r2.list).toBe(0); // PULAR não gravou (D3)
+  expect(r2.tableVisible).toBe('block');
+  expect(r2.rows).toBe(1);
+  expect(r2.firstRow).toContain('SEM RECORDES');
+});
+
+/* THS4 (§8 item 5): com o overlay aberto NÃO vaza controle — R/Enter/C/P/setas (teclado) não
+   reiniciam, não iniciam, não abrem calibração, não pausam e não chegam a keys[]; Start/A
+   (gamepad) não iniciam jogo nem saltam (bordas suspensas). */
+test('THS4: overlay aberto suspende controles — sem vazamento de teclado nem gamepad', async ({ page }) => {
+  await page.addInitScript(PAD_STUB);
+  await openGame(page);
+  await page.evaluate(() => {
+    const P = window.KK.test.highScoresProbe; P.clear();
+    const T = window.KK.test; T.reset(); T.freeze(true); T.setLevel(4); T.setScore(700);
+  });
+  await page.keyboard.press('Escape'); // → overlay (classificou)
+  const before = await page.evaluate(() => ({ state: window.KK.state, open: window.KK.test.recState().open }));
+  expect(before.open).toBe(true);
+  // teclado: Enter com nome vazio não salva/inicia (D3); R/C/P são CARACTERES do nome (item 3) —
+  // digitam, mas NÃO reiniciam/não abrem calibração/não pausam; setas não chegam a keys[]
+  await page.keyboard.press('Enter'); // nome vazio → nada (D3)
+  const r0 = await page.evaluate(() => ({
+    state: window.KK.state, open: window.KK.test.recState().open,
+    list: window.KK.test.highScoresProbe.list().length
+  }));
+  expect(r0.state).toBe('gameover'); // Enter não iniciou o jogo
+  expect(r0.open).toBe(true);
+  expect(r0.list).toBe(0);           // Enter não gravou (D3)
+  await page.keyboard.press('r');
+  await page.keyboard.press('c');
+  await page.keyboard.press('p');
+  await page.keyboard.down('ArrowLeft');
+  const r1 = await page.evaluate(() => ({
+    state: window.KK.state,
+    open: window.KK.test.recState().open,
+    name: window.KK.test.recState().name,
+    calo: document.getElementById('calo').style.display,
+    keyLeft: window.KK.test.key('ArrowLeft')
+  }));
+  await page.keyboard.up('ArrowLeft');
+  expect(r1.state).toBe('gameover'); // R não reiniciou (se vazasse: state='playing')
+  expect(r1.open).toBe(true);
+  expect(r1.name).toBe('RCP');       // foram apêndices do nome, não comandos do jogo
+  expect(r1.calo).toBe('none');      // C não abriu calibração
+  expect(r1.keyLeft).toBe(false);    // seta não chegou a keys[] (sem vazamento)
+  // gamepad: Start/A não iniciam jogo nem saltam (bordas suspensas enquanto recOpen)
+  const r2 = await page.evaluate(() => {
+    const T = window.KK.test;
+    window.__pad.buttons[9].pressed = true; // Start
+    for (let i = 0; i < 4; i++) T.pollGamepad();
+    const s1 = { state: window.KK.state, open: T.recState().open };
+    window.__pad.buttons[9].pressed = false;
+    window.__pad.buttons[0].pressed = true; // A
+    for (let i = 0; i < 4; i++) T.pollGamepad();
+    window.__pad.buttons[0].pressed = false;
+    return { s1, state: window.KK.state, open: T.recState().open };
+  });
+  expect(r2.s1.state).toBe('gameover'); // Start não iniciou o jogo
+  expect(r2.s1.open).toBe(true);
+  expect(r2.state).toBe('gameover');    // A não causou nada
+  expect(r2.open).toBe(true);
+});

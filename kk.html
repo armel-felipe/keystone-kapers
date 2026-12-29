@@ -42,6 +42,34 @@
   #calo .prog{color:var(--m-petrol4);font-size:14px;letter-spacing:3px;margin:0 0 18px}
   #calo .det{color:var(--m-gold2);font-size:16px;min-height:22px;margin:0 0 18px;letter-spacing:1px}
   #calo .hint{color:var(--m-metal4);font-size:13px;letter-spacing:2px;margin-top:8px}
+  /* §8 (v1.7.0): RECORDES — tabela no game over (dentro de #title) + overlay de nome com teclado
+     virtual (z-index acima de #calo/#title; mesmo visual 16-bit). */
+  #hs-table{margin-top:10px;max-height:230px;overflow-y:auto}
+  #hs-table h2{color:var(--m-gold3);font-size:17px;letter-spacing:4px;margin:0 0 4px;text-shadow:2px 2px 0 #000}
+  #hs-table table{border-collapse:collapse;font-size:12px;margin:0 auto}
+  #hs-table th{color:var(--m-petrol4);font-size:11px;letter-spacing:2px;padding:1px 10px;border-bottom:1px solid var(--m-petrol4)}
+  #hs-table td{padding:1px 10px;border-bottom:1px solid rgba(61,113,131,.35)}
+  #hs-table th:nth-child(1),#hs-table td:nth-child(1),#hs-table th:nth-child(3),#hs-table td:nth-child(3),
+  #hs-table th:nth-child(4),#hs-table td:nth-child(4){text-align:right}
+  #hs-table tr.novo td{color:var(--m-gold3);background:rgba(176,128,16,.25)}
+  #rec{position:fixed;inset:0;background:var(--m-navy0);color:var(--m-ivory2);font-family:'Courier New',monospace;
+       letter-spacing:.5px;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:7;
+       background-image:repeating-linear-gradient(0deg,rgba(26,50,66,.35) 0 2px,transparent 2px 4px);
+       box-shadow:inset 0 0 0 4px var(--m-metal4),inset 0 0 0 8px var(--m-petrol4),inset 0 0 0 10px #000}
+  #rec h2{color:var(--m-gold3);font-size:26px;letter-spacing:4px;margin:0 0 4px;
+          text-shadow:2px 2px 0 var(--m-accent1),4px 4px 0 #000}
+  #rec .info{color:var(--m-petrol4);font-size:13px;letter-spacing:2px;margin:0 0 12px}
+  #rec .slots{display:flex;gap:4px;margin:0 0 14px}
+  #rec .slot{width:26px;height:32px;border:2px solid var(--m-petrol4);background:var(--m-petrol1);
+             color:var(--m-gold3);font-size:20px;display:flex;align-items:center;justify-content:center}
+  #rec .kb{display:flex;flex-direction:column;gap:5px;align-items:center}
+  #rec .krow{display:flex;gap:5px}
+  #rec .key{min-width:30px;height:30px;padding:0 6px;background:var(--m-metal2);color:var(--m-ivory2);
+            border:2px solid var(--m-petrol4);font-family:inherit;font-size:14px;cursor:pointer}
+  #rec .key:hover{background:var(--m-petrol1);color:var(--m-gold3)}
+  #rec .key.wide{min-width:64px}
+  #rec .key[disabled]{opacity:.35;cursor:default}
+  #rec .hint{color:var(--m-metal4);font-size:11px;letter-spacing:2px;margin-top:12px}
   /* C3: rodapé de versão legível (metal2 era quase preto sobre navy0) — metal4 = cinza MAT.metal[4]. */
   #title .ver{color:var(--m-metal4);font-size:11px;letter-spacing:2px;margin-top:8px}
 </style>
@@ -55,6 +83,13 @@
   <div class="det" id="calo-det">&nbsp;</div>
   <div class="hint">SIGA as fases com o seu controle · ESC PULA · C RECALIBRA</div>
 </div>
+<div id="rec" style="display:none">
+  <h2>NOVO RECORDE!</h2>
+  <div class="info" id="rec-info"></div>
+  <div class="slots" id="rec-slots"></div>
+  <div class="kb" id="rec-kb"></div>
+  <div class="hint">DIGITE no teclado físico ou use o teclado virtual · ⌫ APAGA · ENTER GRAVA · ESC PULA</div>
+</div>
 <div id="title">
   <h1>KEYSTONE KAPERS</h1>
   <p class="sub">PERSEGUIÇÃO 16-BIT · SHOPPING COM 4 ANDARES + COBERTURA</p>
@@ -63,6 +98,10 @@
   <p><b>60 s</b> por tentativa (alerta ≤ 10 s). Obstáculo comum: <b>−9 s</b> + 0,75 s de invulnerabilidade. <b>Biplano</b>: agache (↓) — pular não salva; em pé custa 1 vida. <b>Saco/joia</b>: +50 pts / +9 s (teto 60 s; máx. 4 por tentativa). <b>4 vidas</b>; vida extra a cada 10.000 pts.</p>
   <p><b>Capture o ladrão</b> (contato no mesmo piso): 100×s nas fases 1–8 · 200×s nas 9–16 · 300×s nas 17+, em segundos restantes. O ladrão planeja a fuga: escadas, descidas e até o elevador. Na <b>cobertura</b> chama o <b>helicóptero</b> — capture-o antes do embarque concluir ou perderá 1 vida.</p>
   <p class="blink">&gt;&gt; PRESSIONE ENTER (OU A / START) PARA COMEÇAR &lt;&lt;</p>
+  <div id="hs-table" style="display:none">
+    <h2>RECORDES</h2>
+    <table><thead><tr><th>#</th><th>NOME</th><th>FASE</th><th>SCORE</th></tr></thead><tbody></tbody></table>
+  </div>
   <div class="ver" id="kkver"></div>
 </div>
 
@@ -298,6 +337,51 @@ function submitHighScore(name,level,score){const list=loadHighScores();
   const rank=all.indexOf(e);const cut=all.slice(0,HS_MAX);saveHighScores(cut);
   return rank<HS_MAX?rank:-1;}
 function qualifiesHighScore(score){const l=loadHighScores();return l.length<HS_MAX||score>l[HS_MAX-1].s;}
+/* ---- Overlay de nome + tabela (itens 3–5) ---- */
+/* Teclado virtual em grade (linhas numérica/QWERTY + especiais _ - @ ⌫ PULAR GRAVAR): clique/toque
+   seleciona; teclado físico alimenta o nome (recAppend sanitiza — D2); gamepad navega por recTick
+   (§8 D4 — pendente da próxima tarefa). Com recOpen, teclas/bordas do jogo ficam suspensas (item 5). */
+let recOpen=false,recName='',recRank=-1;
+const REC_ROWS=['1234567890','QWERTYUIOP','ASDFGHJKL','ZXCVBNM'];
+function buildRecUi(){
+  const slots=document.getElementById('rec-slots');
+  for(let i=0;i<HS_NAME_MAX;i++){const d=document.createElement('div');d.className='slot';slots.appendChild(d);}
+  const kb=document.getElementById('rec-kb');
+  for(const r of REC_ROWS){const d=document.createElement('div');d.className='krow';kb.appendChild(d);
+    for(const ch of r){const b=document.createElement('button');b.className='key';b.textContent=ch;b.dataset.k=ch;
+      b.addEventListener('click',()=>recAppend(ch));d.appendChild(b);}}
+  const d=document.createElement('div');d.className='krow';kb.appendChild(d);
+  const mk=(label,fn,cls,id)=>{const b=document.createElement('button');b.className='key'+(cls?' '+cls:'');
+    b.textContent=label;if(id)b.id=id;b.addEventListener('click',fn);d.appendChild(b);};
+  mk('_',()=>recAppend('_'));mk('-',()=>recAppend('-'));mk('@',()=>recAppend('@'));
+  mk('⌫',()=>recDelete(),'','rec-del');mk('PULAR',()=>recSkip(),'wide','rec-pular');mk('GRAVAR',()=>recSave(),'wide save','rec-gravar');
+}
+function recRender(){
+  const slots=document.getElementById('rec-slots').children;
+  for(let i=0;i<HS_NAME_MAX;i++)slots[i].textContent=recName[i]||'';
+  document.getElementById('rec-gravar').disabled=!recName.length; // D3: vazio → desabilitado
+}
+function recAppend(ch){const c=sanitizeName(ch);if(!c||recName.length>=HS_NAME_MAX)return;recName+=c;recRender();}
+function recDelete(){recName=recName.slice(0,-1);recRender();}
+function openRec(){recOpen=true;recName='';recRank=-1;
+  document.getElementById('rec-info').textContent=`PONTUAÇÃO FINAL: ${recFinal.score} — FASE ${recFinal.level}`;
+  recRender();document.getElementById('rec').style.display='flex';}
+function recSave(){if(!recName)return;recRank=submitHighScore(recName,recFinal.level,recFinal.score);closeRec();}
+function closeRec(){recOpen=false;document.getElementById('rec').style.display='none';renderHsTable();}
+function recSkip(){closeRec();} // D3: pular sem gravar — a tabela é mostrada de qualquer forma
+function renderHsTable(){
+  const list=loadHighScores();
+  const tb=document.querySelector('#hs-table tbody');tb.innerHTML='';
+  if(!list.length){const tr=document.createElement('tr');const td=document.createElement('td');
+    td.colSpan=4;td.textContent='SEM RECORDES AINDA';tr.appendChild(td);tb.appendChild(tr);}
+  list.forEach((e,i)=>{const tr=document.createElement('tr');
+    if(i===recRank)tr.className='novo'; // entrada nova destacada (item 4)
+    const cells=[String(i+1),e.n,String(e.f),String(e.s)]; // textContent: storage à prova de HTML
+    for(const v of cells){const td=document.createElement('td');td.textContent=v;tr.appendChild(td);}
+    tb.appendChild(tr);});
+  document.getElementById('hs-table').style.display='block';
+}
+buildRecUi();
 function startCalo(){
   caloOpen=true;caloPi=0;caloRest=null;caloWaitingRelease=false;caloId='';caloAutoDone=true; // consome o gatilho automático (uma vez por página)
   caloMap={up:{axes:[],btns:[]},down:{axes:[],btns:[]},left:{axes:[],btns:[]},right:{axes:[],btns:[]},jump:{axes:[],btns:[]},pause:{axes:[],btns:[]}};
@@ -365,12 +449,20 @@ function pollGamepad(){
   if(caloOpen){caloTick(g);return;} // durante calibração: máquina de fases roda; bordas de Start/A ficam suspensas
   if(!caloAutoDone&&state==='title'&&g&&g.id&&!cal){caloAutoDone=true;startCalo();return;} // gatilho automático: controle novo sem mapa salvo
   const startNow=gp.jump||gp.pause;
+  if(recOpen){gpPrevPause=gp.pause;gpPrevStart=startNow;return;} // §8 item 5: overlay de nome — bordas Start/A suspensas (segurado não gera borda falsa ao fechar)
   let consumed=false;
   if(startNow&&!gpPrevStart&&state!=='playing'){startGame();consumed=true;} // consome a borda p/ Start segurado não pausar o jogo recém-iniciado
   if(gp.pause&&!gpPrevPause&&state==='playing'&&!consumed){paused=!paused;showMsg(paused?'PAUSA':'',paused?999:0);}
   gpPrevPause=gp.pause;gpPrevStart=startNow;
 }
 addEventListener('keydown',e=>{
+  if(recOpen){ // §8 item 5: overlay de nome — teclas alimentam o registro; controles do jogo suspensos
+    if(e.key==='Backspace'){recDelete();e.preventDefault();return;}
+    if(e.key==='Enter'){if(recName)recSave();e.preventDefault();return;} // D3: vazio → nada
+    if(e.key==='Escape'){recSkip();e.preventDefault();return;}           // D3: Esc = pular sem gravar
+    if(e.key.length===1){recAppend(e.key);e.preventDefault();return;}    // recAppend sanitiza (D2: descarta acentos)
+    return; // demais teclas (R/C/P/setas/espaço) suspensas — sem vazamento
+  }
   keys[e.key]=true;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();
   if(e.key==='p'||e.key==='P'){if(state==='playing'){paused=!paused;showMsg(paused?'PAUSA':'',paused?999:0);}}
@@ -382,16 +474,19 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{keys[e.key]=false;});
 /* Início de jogo (Enter no teclado ou A/Start no gamepad — mesma rotina, DRY). */
 function startGame(){initAudio();document.getElementById('title').style.display='none';
-  state='playing';paused=false;level=1;score=0;lives=CONFIG.LIVES_MAX;startLevel();}
+  state='playing';paused=false;level=1;score=0;lives=CONFIG.LIVES_MAX;startLevel();
+  document.getElementById('hs-table').style.display='none';recRank=-1;} // §8: tabela só no game over
 function resetGame(){level=1;score=0;lives=CONFIG.LIVES_MAX;state='playing';paused=false;
-  document.getElementById('title').style.display='none';startLevel();showMsg('JOGO REINICIADO',1.2);}
+  document.getElementById('title').style.display='none';startLevel();showMsg('JOGO REINICIADO',1.2);
+  document.getElementById('hs-table').style.display='none';recRank=-1;}
 function endGame(){state='gameover';showMsg('',0);
   recFinal={score:score,level:level}; // captura ANTES do reset (§8): o registro usa os valores da partida
   const t=document.getElementById('title');t.style.display='flex';
   document.querySelector('#title h1').textContent='JOGO ENCERRADO';
   document.querySelector('#title .blink').textContent=`PONTUAÇÃO FINAL: ${score} — ENTER`;
   heliState='INACTIVE';heliT=0;heliActive=false; // limpa a máquina do helicóptero (sem vazamento p/ gameover)
-  level=1;score=0;lives=CONFIG.LIVES_MAX;}
+  level=1;score=0;lives=CONFIG.LIVES_MAX;
+  if(qualifiesHighScore(recFinal.score))openRec();else renderHsTable();} // §8 item 2 (D1): classificou → overlay de nome; senão → tabela direta
 
 /* ============ ÁUDIO ============ */
 let AC=null,sirenOsc=null,sirenGain=null;
@@ -1903,7 +1998,7 @@ function loop(){
   requestAnimationFrame(loop);
   pollGamepad(); // gamepad físico (roadmap #1): polling por frame, independente de state (título/jogo/gameover); roda a máquina de calibração (roadmap #5)
   const now=performance.now();let dt=Math.min((now-prev)/1000,0.05);prev=now;
-  if(!manualClock&&!caloOpen)stepSim(dt); // calibração congela a simulação (overlay guia o dono)
+  if(!manualClock&&!caloOpen&&!recOpen)stepSim(dt); // calibração/overlay de nome congelam a simulação (§8)
   draw();
 }
 window.KK={get version(){return KK_VERSION},get state(){return state},get score(){return score},get lives(){return lives},
@@ -1952,7 +2047,8 @@ window.KK.test = {
     qualifies(s){ return qualifiesHighScore(s); },
     sanitize(s){ return sanitizeName(s); }
   },
-  recState(){ return { finalScore: recFinal.score, finalLevel: recFinal.level }; }, // §8: captura pré-reset
+  recState(){ return { finalScore: recFinal.score, finalLevel: recFinal.level,
+    open: recOpen, name: recName, rank: recRank }; }, // §8: captura pré-reset + estado do overlay
   state(){ return snapshot(); },
   /* Geometria COMPUTADA do minimapa (Tarefa 2.3): mesmas funções de transformação de draw()
      (mmX/myFloor/myWorld + mmStairDiag) — o teste afirma a estrutura lógica real, não um mock. */
