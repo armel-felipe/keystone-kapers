@@ -211,3 +211,60 @@ suíte antes da alteração de produção.
 - Suíte completa **60/60** verde; `KK_VERSION='v1.6.1'`; CHANGELOG/SPEC §2/§9.4/README atualizados.
 - **Pendente (não aprovado, documentado):** grace pós-emergência de escada/elevador (~0,35 s, reusaria
   `invulnT`) para o caso M3 (colisão real no tick de chegada) — é mudança de regra; exige decisão do dono.
+
+## 8. Registro de recordes no fim do jogo — 📋 PLANEJADO (v1.7.0, aguardando D1–D5)
+
+**Pedido do dono (2026-12-29):** registrar a pontuação no final do jogo, com tabela das 15 melhores.
+
+**Especificação (decisão do dono):**
+- No fim do jogo (game over), oportunidade de registrar o score com nome.
+- O score é **permanente**: não muda com relação à versão do jogo — persistência (localStorage) com chave
+  **independente de versão**; a tabela não é resetada nem reescrita entre atualizações do jogo.
+- Nome: **10 caracteres** — letras, números, `_`, `-` e `@` permitidos, **tudo em caixa alta**, com um
+  **botão GRAVAR**.
+- Tabela: **15 maiores scores** com **nome, fase e pontuação**.
+
+**Ancoragem no código atual (investigação 2026-12-29):**
+- `endGame()` (kk.html ~linha 367) reaproveita a tela `#title` ("JOGO ENCERRADO") e **reseta `score`/`level`
+  no final** — o registro precisa capturar `finalScore`/`finalLevel` ANTES do reset.
+- Precedente de overlay: `#calo` (calibração de gamepad) com flag `caloOpen`, máquina de fases em
+  `pollGamepad`, congelamento da simulação (`!caloOpen` em `loop`) e Esc para fechar — o overlay de recorde
+  segue o mesmo padrão (flag `recOpen`), suspendendo teclas globais (R/Enter/Esc/C/P) e bordas de gamepad
+  (Start/A) enquanto aberto.
+- Precedente de localStorage: `kk-gpmap:`+id com `{v:1,…}` e try/catch (storage corrompido → fallback
+  gracioso). Chave dos recordes: `kk-hs` — **sem versão na chave** e sem reescrita de valores entre versões
+  (permanência pedido pelo dono).
+
+**Plano e critérios de aceite:**
+1. **Storage:** `kk-hs` = array JSON de `{n: nome, f: fase, s: score}`, máx. **15** entradas, ordenado por
+   score **descendente** (empate: registro anterior primeiro — ordem estável de inserção). Load/save com
+   try/catch; JSON corrompido ou entrada inválida → tabela vazia sem crash (mesmo padrão de `loadCalo`).
+2. **Fluxo game over:** `endGame` captura score/fase ANTES do reset; se o score entra no **top 15** (tabela
+   não cheia, ou score maior que o 15º lugar), abre o overlay de nome; caso contrário, segue direto para a
+   tela de game over com a tabela.
+3. **Overlay de nome:** `<input maxlength=10>` + `<button>GRAVAR</button>` (HTML, padrão `#calo`/`#title`);
+   auto-uppercase e filtro do charset permitido (ver D2 para acentos); Enter dentro do input também grava;
+   Esc fecha sem gravar (escape hatch — ver D3).
+4. **Tabela:** exibida na tela de game over — top 15 com posição, nome, fase e pontuação; entrada nova
+   destacada. Tela título com botão "RECORDES" = decisão posterior (D5).
+5. **Sem vazamento de controles:** com o overlay aberto, R/Enter/Esc/C/P (teclado) e Start/A (gamepad) não
+   reiniciam, não iniciam jogo, não abrem calibração e não encerram o jogo.
+6. **Testes (TDD, RED→GREEN):** lógica da tabela (ordenação/corte em 15/empates), sanitização do nome
+   (charset/caixa alta/máx. 10), persistência (reload da página + chave sem versão + storage corrompido),
+   fluxo no game over (classificou → overlay; não classificou → sem overlay; sem vazamento de teclas),
+   captura antes do reset. Sonda `KK.test.highScoresProbe` (listar/limpar/gravar) no padrão das sondas atuais.
+7. Suíte Playwright completa verde com os novos testes; CHANGELOG + SPEC (nova seção) + README atualizados;
+   versão **`v1.7.0`** (MINOR — nova funcionalidade, convenção do CHANGELOG). **Sem mudança de física,
+   hitboxes ou regras de jogo** — recurso puramente meta (tela de game over + storage).
+
+**Decisões a confirmar antes de executar:**
+- **D1 — Quando pedir o nome:** só quando o score classifica no top 15 (convenção arcade — **proposto**)
+  ou sempre no game over?
+- **D2 — Letras acentuadas:** o charset estrito `A-Z0-9_-@` descartaria acentos ("JOÃO" → "JOON").
+  **Proposta:** normalizar para a letra-base antes de filtrar (Ã→A, Ç→C, ã→A…); alternativa: descartar.
+- **D3 — Nome vazio:** **proposta:** GRAVAR desabilitado até haver ≥1 caractere válido; Esc = pular sem
+  gravar (a tabela é mostrada de qualquer forma).
+- **D4 — Gamepad:** **proposta:** v1 registra pelo teclado (digitar nome em gamepad é penoso); suporte a
+  gamepad para o nome fica para iteração futura.
+- **D5 — Onde a tabela aparece:** **proposta:** v1 só na tela de game over; "RECORDES" na tela título =
+  decisão de iteração seguinte.
