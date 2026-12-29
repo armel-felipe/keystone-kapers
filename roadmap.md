@@ -212,7 +212,7 @@ suíte antes da alteração de produção.
 - **Pendente (não aprovado, documentado):** grace pós-emergência de escada/elevador (~0,35 s, reusaria
   `invulnT`) para o caso M3 (colisão real no tick de chegada) — é mudança de regra; exige decisão do dono.
 
-## 8. Registro de recordes no fim do jogo — 📋 PLANEJADO (v1.7.0, aguardando D1–D5)
+## 8. Registro de recordes no fim do jogo — 📋 PLANEJADO, decisões confirmadas (v1.7.0)
 
 **Pedido do dono (2026-12-29):** registrar a pontuação no final do jogo, com tabela das 15 melhores.
 
@@ -223,6 +223,8 @@ suíte antes da alteração de produção.
 - Nome: **10 caracteres** — letras, números, `_`, `-` e `@` permitidos, **tudo em caixa alta**, com um
   **botão GRAVAR**.
 - Tabela: **15 maiores scores** com **nome, fase e pontuação**.
+- **(D4)** O gamepad também registra: **teclado virtual** na tela para percorrer e selecionar os caracteres
+  (mouse/toque por clique também funcionam; teclado físico continua valendo).
 
 **Ancoragem no código atual (investigação 2026-12-29):**
 - `endGame()` (kk.html ~linha 367) reaproveita a tela `#title` ("JOGO ENCERRADO") e **reseta `score`/`level`
@@ -242,29 +244,40 @@ suíte antes da alteração de produção.
 2. **Fluxo game over:** `endGame` captura score/fase ANTES do reset; se o score entra no **top 15** (tabela
    não cheia, ou score maior que o 15º lugar), abre o overlay de nome; caso contrário, segue direto para a
    tela de game over com a tabela.
-3. **Overlay de nome:** `<input maxlength=10>` + `<button>GRAVAR</button>` (HTML, padrão `#calo`/`#title`);
-   auto-uppercase e filtro do charset permitido (ver D2 para acentos); Enter dentro do input também grava;
-   Esc fecha sem gravar (escape hatch — ver D3).
+3. **Overlay de nome (teclado virtual):** display de 10 slots + teclado virtual em grade (HTML, padrão
+   `#calo`/`#title`): linhas QWERTY + linha numérica + linha de especiais (`_` `-` `@` `⌫` `PULAR`
+   `GRAVAR`). Clique/toque seleciona; **gamepad** navega por máquina de fases (`recTick` em
+   `pollGamepad`, mesmo padrão de `caloTick`): D-pad/analógico move o cursor (segurado = auto-repetição),
+   **A** seleciona a tecla, **B** = `⌫`, **Start** = PULAR (dica na tela). Teclado físico também funciona
+   com o overlay aberto: caracteres são apêndices (auto-uppercase), Backspace = `⌫`, Enter = GRAVAR
+   (se válido), Esc = PULAR. **GRAVAR desabilitado** com 0 caracteres válidos (D3); PULAR/Esc fecham sem
+   gravar (a tabela é mostrada de qualquer forma).
 4. **Tabela:** exibida na tela de game over — top 15 com posição, nome, fase e pontuação; entrada nova
    destacada. Tela título com botão "RECORDES" = decisão posterior (D5).
 5. **Sem vazamento de controles:** com o overlay aberto, R/Enter/Esc/C/P (teclado) e Start/A (gamepad) não
    reiniciam, não iniciam jogo, não abrem calibração e não encerram o jogo.
 6. **Testes (TDD, RED→GREEN):** lógica da tabela (ordenação/corte em 15/empates), sanitização do nome
-   (charset/caixa alta/máx. 10), persistência (reload da página + chave sem versão + storage corrompido),
-   fluxo no game over (classificou → overlay; não classificou → sem overlay; sem vazamento de teclas),
-   captura antes do reset. Sonda `KK.test.highScoresProbe` (listar/limpar/gravar) no padrão das sondas atuais.
+   (charset/caixa alta/máx. 10 — sem acentos: `JOÃO` → `JOO`), persistência (reload da página + chave sem
+   versão + storage corrompido), fluxo no game over (classificou → overlay; não classificou → sem overlay;
+   sem vazamento de teclas/gamepad), captura antes do reset, teclado virtual (clique seleciona caractere,
+   `⌫` apaga, GRAVAR desabilitado vazio, PULAR fecha sem gravar) e gamepad (stub no padrão TGP: cursor
+   move com D-pad, A seleciona, B = `⌫`, Start = PULAR). Sonda `KK.test.highScoresProbe`
+   (listar/limpar/gravar) + `KK.test.recState()` no padrão das sondas atuais.
 7. Suíte Playwright completa verde com os novos testes; CHANGELOG + SPEC (nova seção) + README atualizados;
    versão **`v1.7.0`** (MINOR — nova funcionalidade, convenção do CHANGELOG). **Sem mudança de física,
    hitboxes ou regras de jogo** — recurso puramente meta (tela de game over + storage).
 
-**Decisões a confirmar antes de executar:**
-- **D1 — Quando pedir o nome:** só quando o score classifica no top 15 (convenção arcade — **proposto**)
-  ou sempre no game over?
-- **D2 — Letras acentuadas:** o charset estrito `A-Z0-9_-@` descartaria acentos ("JOÃO" → "JOON").
-  **Proposta:** normalizar para a letra-base antes de filtrar (Ã→A, Ç→C, ã→A…); alternativa: descartar.
-- **D3 — Nome vazio:** **proposta:** GRAVAR desabilitado até haver ≥1 caractere válido; Esc = pular sem
-  gravar (a tabela é mostrada de qualquer forma).
-- **D4 — Gamepad:** **proposta:** v1 registra pelo teclado (digitar nome em gamepad é penoso); suporte a
-  gamepad para o nome fica para iteração futura.
-- **D5 — Onde a tabela aparece:** **proposta:** v1 só na tela de game over; "RECORDES" na tela título =
-  decisão de iteração seguinte.
+**Decisões confirmadas (dono, 2026-12-29):**
+- **D1 — Quando pedir o nome:** ✅ proposta aceita — só quando o score classifica no **top 15**
+  (convenção arcade); senão, game over direto com a tabela.
+- **D2 — Letras acentuadas:** ✅ **sem acentos** — charset estrito `A-Z0-9_-@`, acentos são **descartados**
+  (não normalizados): "JOÃO" → "JOO".
+- **D3 — Nome vazio:** ✅ conforme proposta — GRAVAR desabilitado até ≥1 caractere válido; Esc/PULAR =
+  pular sem gravar.
+- **D4 — Gamepad:** ✅ **gamepad também registra**, com **teclado virtual** na tela para percorrer os
+  dados (cursor navegável por D-pad/analógico + A seleciona; mouse/toque por clique; teclado físico
+  mantido). Escopo: item 3 do plano.
+- **D5 — Onde a tabela aparece:** ✅ v1 só na tela de **game over**. Registro do dono para iteração
+  futura (verbatim): *"depois pode ter uma tela entre alternando entre a inicial e antes do inicio"* —
+  ideia de tela que alterna/cicla entre a tela inicial e a anterior ao início (estilo attract); a
+  especificar quando essa iteração chegar, **não bloqueia a v1.7.0**.
