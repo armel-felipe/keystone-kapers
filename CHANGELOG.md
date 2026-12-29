@@ -33,7 +33,7 @@ como estão (tags publicadas não são recriadas).
   (classificou → overlay; teclado virtual; GRAVAR salva + destaca; não classificou → tabela direta;
   PULAR fecha sem gravar), **THS4** (sem vazamento de teclado nem gamepad), **THS5** (captura
   score/fase antes do reset) e **THS6** (gamepad: cursor com D-pad, A/B/Start, gravação via GRAVAR).
-  Suíte **67/67** verde. Detalhes e decisões (D1–D5) em `roadmap.md` §8.
+  Suíte **68/68** verde (THS7: A segurado no gameover não digita ao abrir o overlay — bordas de ação sincronizadas em `openRec`; achado da revisão final). Detalhes e decisões (D1–D5) em `roadmap.md` §8.
 
 ## [v1.6.1] — 2026-12-29
 

@@ -2390,3 +2390,40 @@ test('THS6: gamepad — cursor com D-pad, A seleciona, B = ⌫, Start = PULAR; G
   expect(r2.state).toBe('gameover');
   expect(r2.table).toBe('block');
 });
+
+/* THS7 (revisão final v1.7.0): A SEGURADO no instante do gameover não pode virar borda falsa ao
+   abrir o overlay — morrer pulando (A segurado) é cenário comum; sem correção, o 1º poll após
+   openRec digita '1' no nome (recPrev.zerado + gp.jump ainda segurado = borda). B/Start segurados
+   também são sincronizados (mesma classe de borda falsa). */
+test('THS7: A segurado no gameover não digita ao abrir o overlay (bordas sincronizadas em openRec)', async ({ page }) => {
+  await page.addInitScript(PAD_STUB);
+  await openGame(page);
+  await page.evaluate(() => {
+    const P = window.KK.test.highScoresProbe; P.clear();
+    const T = window.KK.test; T.reset(); T.freeze(true); T.setScore(123);
+    window.__pad.buttons[0].pressed = true; // A segurado (ex.: pulando quando o tempo acaba)
+    T.pollGamepad();
+  });
+  await page.keyboard.press('Escape'); // → endGame → overlay (tabela vazia → classifica)
+  const out = await page.evaluate(() => {
+    const T = window.KK.test;
+    for (let i = 0; i < 5; i++) T.pollGamepad(); // polls com A ainda segurado
+    const s = T.recState();
+    return { open: s.open, name: s.name, cur: s.cursor };
+  });
+  expect(out.open).toBe(true);
+  expect(out.name).toBe('');  // A segurado não digita (era '1' sem a correção)
+  expect(out.cur).toBe(0);    // cursor intacto
+  // soltar e reapertar A continua funcionando (borda normal após release)
+  const out2 = await page.evaluate(() => {
+    const T = window.KK.test, pad = window.__pad;
+    pad.buttons[0].pressed = false;
+    for (let i = 0; i < 3; i++) T.pollGamepad();
+    pad.buttons[0].pressed = true;
+    for (let i = 0; i < 3; i++) T.pollGamepad();
+    pad.buttons[0].pressed = false;
+    for (let i = 0; i < 3; i++) T.pollGamepad();
+    return { name: T.recState().name };
+  });
+  expect(out2.name).toBe('1'); // agora sim: pressão intencional digita
+});

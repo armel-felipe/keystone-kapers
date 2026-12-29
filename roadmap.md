@@ -290,5 +290,6 @@ classificou → overlay `#rec` / senão → tabela direta, display de 10 slots +
 teclas navegável por gamepad (`recTick` em `pollGamepad`: D-pad move cursor com auto-repetição,
 A seleciona, B = `⌫` — baseline btn 1, Start = PULAR), tabela no game over com entrada nova destacada
 e **sem vazamento de controles** (teclado e gamepad suspensos com `recOpen`; simulação congelada).
-Testes **THS1–THS6** (RED→GREEN); suíte **67/67** verde; física/hitboxes/regras intactas. Pendência
+Testes **THS1–THS7** (RED→GREEN; THS7 — bordas de ação seguradas na abertura do overlay — foi achado
+da revisão final); suíte **68/68** verde; física/hitboxes/regras intactas. Pendência
 futura registrada em D5 (verbatim acima): tela que alterna entre a inicial e a anterior ao início.

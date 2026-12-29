@@ -338,4 +338,5 @@ No **fim do jogo**, a pontuação da partida é registrada numa tabela **top-15 
   Backspace = `⌫`, Enter = GRAVAR, Esc = PULAR). Com o overlay aberto, controles do jogo não vazam
   (R/Enter/Esc/C/P e Start/A suspensos; simulação congelada).
 - **Escopo:** recurso puramente meta — física, hitboxes e regras de jogo inalteradas.
-- **Testes:** THS1–THS6 (storage, sanitização, fluxo de game over, teclado virtual, gamepad, vazamento).
+- **Testes:** THS1–THS7 (storage, sanitização, fluxo de game over, teclado virtual, gamepad, vazamento,
+  bordas de ação seguradas na abertura do overlay).

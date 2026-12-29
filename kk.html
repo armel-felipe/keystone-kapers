@@ -374,7 +374,11 @@ function recRender(){
 function recAppend(ch){const c=sanitizeName(ch);if(!c||recName.length>=HS_NAME_MAX)return;recName+=c;recRender();}
 function recDelete(){recName=recName.slice(0,-1);recRender();}
 function openRec(){recOpen=true;recName='';recRank=-1;
-  recPrev={l:false,r:false,u:false,d:false,j:false,p:false,b:false};recRepT=0;recSetCur(0); // cursor/bordas reiniciam com o overlay (D4)
+  // Bordas de AÇÃO sincronizadas com o estado segurado atual (revisão v1.7.0): morrer pulando (A
+  // segurado) não pode virar borda falsa no 1º recTick (digitar '1'); B/Start na mesma classe.
+  // Direções ficam zeradas (mover o cursor é inofensivo/reversível); recRepT=0 → segurar direção
+  // dispara a borda normal no 1º tick (recRepT volta a ser now+350).
+  recPrev={l:false,r:false,u:false,d:false,j:!!gp.jump,b:!!gp.del,p:!!gp.pause};recRepT=0;recSetCur(0);
   document.getElementById('rec-info').textContent=`PONTUAÇÃO FINAL: ${recFinal.score} — FASE ${recFinal.level}`;
   recRender();document.getElementById('rec').style.display='flex';}
 function recSave(){if(!recName)return;recRank=submitHighScore(recName,recFinal.level,recFinal.score);closeRec();}
@@ -486,7 +490,7 @@ function pollGamepad(){
   const gps=navigator.getGamepads?navigator.getGamepads():[];
   let g=null;for(let i=0;i<gps.length;i++){if(gps[i]&&gps[i].connected){g=gps[i];break;}}
   const cal=(g&&g.id)?loadCalo(g.id):null; // mapa calibrado do controle atual (roadmap #5); null → só baseline
-  gp=g?gamepadMap(g,cal):{up:false,down:false,left:false,right:false,jump:false,pause:false};
+  gp=g?gamepadMap(g,cal):{up:false,down:false,left:false,right:false,jump:false,pause:false,del:false};
   if(caloOpen){caloTick(g);return;} // durante calibração: máquina de fases roda; bordas de Start/A ficam suspensas
   if(!caloAutoDone&&state==='title'&&g&&g.id&&!cal){caloAutoDone=true;startCalo();return;} // gatilho automático: controle novo sem mapa salvo
   const startNow=gp.jump||gp.pause;
