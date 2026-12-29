@@ -140,5 +140,5 @@ curl -s https://armelfelipe.com.br/kk/ | grep -o "KK_VERSION='[^']*'"
   por isso a calibração vive dentro do jogo, guiando o dono fase a fase.
 - Entregas marcadas pelas tags **`v1.0-16bit`** (jogo base), **`v1.1-gamepad`** (gamepad + tuning do
   elevador) e **`v1.2-calo`** (calibração de gamepad); a partir de **`v1.2.1`** vale a convenção semver +
-  tag anotada (histórico em `CHANGELOG.md`). Versão atual: **v1.5.1** (policial fiel à referência anexada);
+  tag anotada (histórico em `CHANGELOG.md`). Versão atual: **v1.7.0** (registro de recordes no game over);
   aparece no rodapé da tela título.
