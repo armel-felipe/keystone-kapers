@@ -16,13 +16,21 @@ Jogo arcade de perseguição inspirado no clássico *Keystone Kapers* (Atarisoft
 | **↑** | subir escadas e embarcar no elevador com as portas abertas |
 | **P** | pausa · **R** reinicia · **Esc** encerra · **Enter** começa · **C** calibra controle |
 
+Com o **overlay de recordes** aberto (game over classificatório), as teclas alimentam o registro:
+caracteres são apêndices ao nome (auto-uppercase), **Backspace** apaga, **Enter** grava, **Esc** pula —
+controles do jogo ficam suspensos.
+
 **Gamepad físico** (Gamepad API — teclado e controle funcionam juntos, merge OR):
 
 | Controle | Ação |
 |---|---|
 | D-pad / analógico esquerdo | correr · subir escadas · agachar |
 | **A** (botão 0) | saltar |
-| **Start** (botão 9) | pausa (ou inicia fora do jogo) |
+| **B** (botão 1) | apaga (⌫) no overlay de nome de recordes |
+| **Start** (botão 9) | pausa (ou inicia fora do jogo) · PULA o overlay de recordes |
+
+No **overlay de recordes**, o gamepad navega o teclado virtual: **D-pad/analógico** move o cursor
+(segurado = auto-repetição), **A** seleciona a tecla, **B** apaga, **Start** pula.
 
 Controles padrão (Xbox/PlayStation/Switch Pro, `mapping:"standard"`) funcionam **sem configurar nada**.
 Controles fora do padrão (ex.: 8BitDo via dongle, exposto pelo Chrome com D-pad como "hat" em eixo próprio)
@@ -48,6 +56,10 @@ são **mapeados pela calibração guiada** — funcionamento completo em
 - **4 vidas**; vida extra a cada 10.000 pts.
 - **Capture o ladrão** (contato no mesmo piso): 100×s nas fases 1–8 · 200×s nas 9–16 · 300×s nas 17+, em segundos restantes.
 - O ladrão planeja a fuga: escadas, descidas e até o elevador. Na **cobertura** chama o **helicóptero** — capture-o antes do embarque concluir ou perderá 1 vida.
+- **Recordes:** no game over, se o score classifica no **top 15**, registre seu nome (10 caracteres —
+  `A-Z`/`0-9`/`_`/`-`/`@`, caixa alta; **teclado virtual** para gamepad, clique para mouse/toque). A
+  tabela mostra posição, nome, fase e pontuação, com a entrada nova destacada. Storage **permanente**
+  (`localStorage` chave `kk-hs`, independente da versão do jogo — não é resetada entre atualizações).
 
 ## Desenvolvimento
 

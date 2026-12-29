@@ -7,6 +7,34 @@ Versionamento do projeto. Convenção (a partir de **v1.2.1**): **semver** `vMAJ
 Tags anteriores à convenção usam nomeação temática (`v1.0-16bit`, `v1.1-gamepad`, `v1.2-calo`) — mantidas
 como estão (tags publicadas não são recriadas).
 
+## [v1.7.0] — 2026-12-29
+
+**Adicionado (registro de recordes no fim do jogo — roadmap §8; física, hitboxes e regras intactas):**
+- **Tabela top-15 permanente** (pedido do dono, 2026-12-29): no game over, se o score classifica no
+  **top 15** (tabela não cheia, ou score estritamente maior que o 15º lugar — D1), abre o overlay de
+  registro de nome; senão, vai direto à tela de game over com a tabela. Nome: **10 caracteres**,
+  charset estrito `A-Z 0-9 _ - @`, **auto-uppercase** (acentos são **descartados**, não normalizados:
+  "JOÃO" → "JOO" — D2). Tabela com posição, nome, fase e pontuação; entrada nova destacada.
+- **Storage permanente:** chave `kk-hs` **sem versão do jogo** — a tabela não é resetada nem reescrita
+  entre atualizações do jogo (valor `{v:1,list:[{n,f,s}]}`, máx. 15, score descendente com empates na
+  ordem de inserção — sort estável; mesmo formato dos `kk-gpmap`). JSON corrompido ou entrada inválida
+  → tabela vazia sem crash (mesmo padrão all-or-nothing de `loadCalo`).
+- **Teclado virtual para gamepad (D4):** display de 10 slots + teclado em grade (linha numérica, QWERTY
+  e `_ - @ ⌫ PULAR GRAVAR` — 42 teclas). **Gamepad** navega o cursor com D-pad/analógico (segurado =
+  auto-repetição), **A** seleciona, **B** = `⌫`, **Start** = PULAR; **mouse/toque** por clique;
+  **teclado físico** continua valendo (caracteres são apêndices, Backspace = `⌫`, Enter = GRAVAR,
+  Esc = PULAR). **GRAVAR desabilitado** com 0 caracteres (D3); PULAR/Esc fecham sem gravar (a tabela é
+  mostrada de qualquer forma).
+- **Sem vazamento de controles (§8 item 5):** com o overlay aberto, R/Enter/Esc/C/P (teclado) e
+  Start/A (gamepad) não reiniciam, não iniciam jogo, não abrem calibração e não encerram o jogo;
+  a simulação congela (mesmo padrão do overlay `#calo`).
+- Testes novos: **THS1** (storage: ordenação/corte em 15/empates estáveis, chave sem versão,
+  persistência entre reloads, storage corrompido), **THS2** (sanitização do nome), **THS3/THS3b**
+  (classificou → overlay; teclado virtual; GRAVAR salva + destaca; não classificou → tabela direta;
+  PULAR fecha sem gravar), **THS4** (sem vazamento de teclado nem gamepad), **THS5** (captura
+  score/fase antes do reset) e **THS6** (gamepad: cursor com D-pad, A/B/Start, gravação via GRAVAR).
+  Suíte **67/67** verde. Detalhes e decisões (D1–D5) em `roadmap.md` §8.
+
 ## [v1.6.1] — 2026-12-29
 
 **Corrigido (mortes aparentes por biplano — agachamento funcional + comunicação; física, hitboxes e regras intactas):**

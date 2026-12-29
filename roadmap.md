@@ -159,10 +159,11 @@ Agrupados por tema:
 
 ---
 
-## 6. Score persistente — 🔜 FUTURO (pedido do dono, 2026-12-16)
+## 6. Score persistente — ✅ ABSORVIDO pela §8 (v1.7.0, 2026-12-29)
 
-**O que é:** high score entre sessões via `localStorage` — a ser implementado futuramente (pedido do
-dono, 2026-12-16). Fora do escopo das entregas atuais; registrado para não perder o pedido.
+**O que era:** high score entre sessões via `localStorage` (pedido do dono, 2026-12-16).
+Concretizado e implementado como **§8 — Registro de recordes no fim do jogo** (v1.7.0): chave
+`kk-hs`, tabela top-15 permanente e registro de nome com teclado virtual no game over.
 
 ---
 
@@ -212,7 +213,7 @@ suíte antes da alteração de produção.
 - **Pendente (não aprovado, documentado):** grace pós-emergência de escada/elevador (~0,35 s, reusaria
   `invulnT`) para o caso M3 (colisão real no tick de chegada) — é mudança de regra; exige decisão do dono.
 
-## 8. Registro de recordes no fim do jogo — 📋 PLANEJADO, decisões confirmadas (v1.7.0)
+## 8. Registro de recordes no fim do jogo — ✅ CONCLUÍDA (v1.7.0, 2026-12-29)
 
 **Pedido do dono (2026-12-29):** registrar a pontuação no final do jogo, com tabela das 15 melhores.
 
@@ -281,3 +282,13 @@ suíte antes da alteração de produção.
   futura (verbatim): *"depois pode ter uma tela entre alternando entre a inicial e antes do inicio"* —
   ideia de tela que alterna/cicla entre a tela inicial e a anterior ao início (estilo attract); a
   especificar quando essa iteração chegar, **não bloqueia a v1.7.0**.
+
+**Resultado (2026-12-29):** implementado conforme o plano acima. Storage `kk-hs` (`{v:1,list}`, máx.
+15, score descendente com empates na ordem de inserção), sanitização do nome (charset estrito,
+uppercase, máx. 10, acentos descartados), captura score/fase **antes** do reset no `endGame`,
+classificou → overlay `#rec` / senão → tabela direta, display de 10 slots + teclado virtual de 42
+teclas navegável por gamepad (`recTick` em `pollGamepad`: D-pad move cursor com auto-repetição,
+A seleciona, B = `⌫` — baseline btn 1, Start = PULAR), tabela no game over com entrada nova destacada
+e **sem vazamento de controles** (teclado e gamepad suspensos com `recOpen`; simulação congelada).
+Testes **THS1–THS6** (RED→GREEN); suíte **67/67** verde; física/hitboxes/regras intactas. Pendência
+futura registrada em D5 (verbatim acima): tela que alterna entre a inicial e a anterior ao início.

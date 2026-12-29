@@ -314,3 +314,28 @@ Todos os testes funcionais T01–T24 aprovados, revisão visual das duas paridad
 - Descrição histórica MobyGames: https://www.mobygames.com/game/9475/keystone-kapers/ — duração de 50 s e paradas do elevador.
 
 Regras de referência original: 50 s, −9 s em obstáculos comuns, biplano letal, pontuação por tempo e faixa, coleta de 50 pontos, quatro vidas totais iniciais, elevador autônomo. Adaptações explícitas desta versão: quarto piso, joias com recuperação temporal, sacos com recuperação temporal, escadas alternantes, elevador condicional para ladrão, helicóptero e arte 16-bit procedural. Decisões propostas para validar: biplano letal por padrão/configurável, teto de 50 s com bônus, cobertura sem retorno, orçamento de itens, velocidades, intervalos, dimensões, percepção da IA, regras de desempate e resolução de arte. Não tratar esses parâmetros de tuning como dados medidos do jogo original; validar por teste de jogabilidade.
+
+## 15. Registro de recordes (v1.7.0 — roadmap §8)
+
+No **fim do jogo**, a pontuação da partida é registrada numa tabela **top-15 permanente**:
+
+- **Classificação (D1):** se o score entra no **top 15** (tabela não cheia, ou score **estritamente
+  maior** que o 15º lugar), abre o overlay de registro de nome; senão, segue direto para a tela de
+  game over com a tabela. `endGame` captura score/fase **antes** do reset.
+- **Nome (D2/D3):** **10 caracteres**, charset estrito `A-Z 0-9 _ - @`, auto-uppercase; acentos são
+  **descartados** (não normalizados — "JOÃO" → "JOO"). **GRAVAR desabilitado** com 0 caracteres
+  válidos; PULAR/Esc fecha sem gravar (a tabela é mostrada de qualquer forma).
+- **Tabela:** posição, nome, fase e pontuação; entrada nova destacada. Exibida apenas na tela de game
+  over (D5 — iteração futura pode adicionar tela estilo attract alternando entre a inicial e a
+  anterior ao início).
+- **Storage permanente:** chave `kk-hs` **sem versão do jogo**; valor `{v:1,list:[{n,f,s}]}` (máx. 15,
+  score descendente, empate mantém o registro anterior primeiro — sort estável). JSON corrompido ou
+  entrada inválida → tabela vazia sem crash (mesmo padrão all-or-nothing de `loadCalo`). A tabela não
+  é resetada nem reescrita entre versões do jogo.
+- **Controles (D4):** teclado virtual na tela (linha numérica, QWERTY e `_ - @ ⌫ PULAR GRAVAR`) —
+  gamepad navega o cursor com D-pad/analógico (segurado = auto-repetição), **A** seleciona, **B** = `⌫`
+  (baseline btn 1), **Start** = PULAR; mouse/toque por clique; teclado físico (caracteres são apêndices,
+  Backspace = `⌫`, Enter = GRAVAR, Esc = PULAR). Com o overlay aberto, controles do jogo não vazam
+  (R/Enter/Esc/C/P e Start/A suspensos; simulação congelada).
+- **Escopo:** recurso puramente meta — física, hitboxes e regras de jogo inalteradas.
+- **Testes:** THS1–THS6 (storage, sanitização, fluxo de game over, teclado virtual, gamepad, vazamento).
