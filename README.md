@@ -42,7 +42,7 @@ são **mapeados pela calibração guiada** — funcionamento completo em
 
 - **60 s** por tentativa (alerta ≤ 10 s). Obstáculo comum: **−9 s** + 0,75 s de invulnerabilidade.
 - **Início:** o policial começa no canto **oposto à escada rolante** de cada fase.
-- **Biplano:** patrulha em rota linear, rebatendo nas extremidades do prédio — mais rápido que o policial. **Agache (↓)** para passar por baixo; em pé custa 1 vida (fatal por contato).
+- **Biplano:** patrulha em rota linear, rebatendo nas extremidades do prédio — mais rápido que o policial. **Agache (↓)** para passar por baixo; em pé custa 1 vida (fatal por contato). **Pular não salva** — um aviso "BIPLANO — AGACHE (↓)!" aparece 1× por aproximação quando o avião do seu andar chega a ~240 u.
 - **Bolas:** avançam em direção ao policial no andar dele — **bola alta = agache (↓)**, **bola baixa = salte (espaço)**.
 - **Saco/joa:** +50 pts / +9 s (teto 60 s; orçamento de 4 por tentativa).
 - **4 vidas**; vida extra a cada 10.000 pts.

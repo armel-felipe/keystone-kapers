@@ -7,6 +7,26 @@ Versionamento do projeto. Convenção (a partir de **v1.2.1**): **semver** `vMAJ
 Tags anteriores à convenção usam nomeação temática (`v1.0-16bit`, `v1.1-gamepad`, `v1.2-calo`) — mantidas
 como estão (tags publicadas não são recriadas).
 
+## [v1.6.1] — 2026-12-29
+
+**Corrigido (mortes aparentes por biplano — agachamento funcional + comunicação; física, hitboxes e regras intactas):**
+- **R1 — `↓` agacha quando não inicia descida:** a supressão do agachar em zonas de escada era posicional
+  (`onStairsZone`: qualquer coluna de escada do andar, inclusive a que só sobe). Segurar `↓` nas colunas
+  de partida (nível 6: piso 0@1840, piso 1@80, piso 2@1840, piso 3@80) jamais agachava — e o biplano
+  patrulha a mesma faixa, matando "do nada" com tempo útil restante. Agora `↓` só é reservado quando
+  inicia uma descida real (`downConn` acessível + `!roofLock`), espelhando o ramo de descida; piso 0,
+  colunas de subida e telhado bloqueado agacham normalmente. Alinha o código à regra da SPEC §2
+  ("ações contextuais têm prioridade apenas quando a conexão está realmente acessível").
+- **R2 — comunicação do biplano:** aviso na tela **"BIPLANO — AGACHE (↓)!"** 1× por aproximação quando um
+  biplano do mesmo piso entra a 240 u do policial em walk (rearma ao se afastar além de 320 u; limpado a
+  cada tentativa). Ajuda (tela título) e README passam a dizer que **pular não salva** do biplano —
+  medição da investigação: janela segura acima da faixa ≈ 0,17 s < janela de perigo ≈ 0,20 s,
+  matematicamente impossível em qualquer fase.
+- Testes novos: **T04c** (↓ agacha nas zonas mortas + sobrevive ao biplano; descidas válidas e telhado
+  preservados) e **T04d** (aviso 1× por aproximação, só mesmo piso; ajuda menciona "pular não salva").
+  Sem mudança de física do pulo, hitboxes, penalidades, timer, IA ou regras de captura/fuga.
+  Suíte **60/60** verde. Detalhes e evidências em `roadmap.md` §7.
+
 ## [v1.6.0] — 2026-12-29
 
 **Alterado (arte — ladrão agora fiel à imagem de referência anexada; hitboxes e regras intactas):**

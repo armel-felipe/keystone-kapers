@@ -191,6 +191,111 @@ test('T04: biplano em pé perde vida (PLANE_FATAL), agachado passa, modo não le
   expect(d.x2).toBeLessThan(1850);         // retorna: deslocamento líquido para a esquerda após o rebote
 });
 
+test('T04c: ↓ agacha quando não inicia uma descida; descidas válidas continuam funcionando', async ({ page }) => {
+  await openGame(page);
+  const r = await page.evaluate(() => {
+    const T = window.KK.test;
+    const resetAt = (x, floor) => {
+      for (const key of ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', ' ']) T.setKey(key, false);
+      T.reset(); T.freeze(true); T.setLevel(6);
+      T.clearObstaclesProbe(); T.setLives(4); T.setTime(60);
+      T.placeThief(100, 3); T.placePlayer(x, floor);
+    };
+
+    // Piso 0: há uma coluna de subida, mas ↓ não desce; deve agachar sob o avião.
+    resetAt(300, 0);
+    const floor0Stair = T.state().stairs.find(s => s.from === 0);
+    T.placePlayer(floor0Stair.lowerX, 0);
+    T.spawnObstacleProbe('plane', 0, floor0Stair.lowerX - 300, { dir: 1 });
+    T.setKey('ArrowDown', true);
+    T.step(0.016);
+    const crouchedAtFloor0 = T.state().player.crouch;
+    for (let i = 1; i < 120; i++) {
+      T.step(0.016);
+    }
+    const planeLives = T.state().lives;
+
+    // Coluna de partida do andar 2: ↓ não usa a escada que sobe dali.
+    resetAt(1840, 2); T.setKey('ArrowDown', true); T.step(0.016);
+    const departureColumn = T.state();
+
+    // Coluna de chegada do andar 2: ↓ inicia a descida e não deve agachar.
+    const downColumn = departureColumn.stairs.find(s => s.to === 2).lowerX;
+    resetAt(downColumn, 2); T.setKey('ArrowDown', true); T.step(0.016);
+    const validDescent = T.state();
+
+    // Telhado comprometido: ↓ não pode descer, então continua disponível para agachar.
+    resetAt(80, 4); T.setKey('ArrowDown', true); T.step(0.016);
+    const roof = T.state();
+    T.freeze(false);
+    return {
+      crouchedAtFloor0, planeLives,
+      departureCrouched: departureColumn.player.crouch,
+      departureFloor: departureColumn.player.floor,
+      validDescentCrouched: validDescent.player.crouch,
+      validDescentMode: validDescent.player.mode,
+      roofCrouched: roof.player.crouch,
+      roofFloor: roof.player.floor,
+      roofMode: roof.player.mode,
+    };
+  });
+  expect(r.crouchedAtFloor0).toBe(true);
+  expect(r.planeLives).toBe(4);
+  expect(r.departureCrouched).toBe(true);
+  expect(r.departureFloor).toBe(2);
+  expect(r.validDescentCrouched).toBe(false);
+  expect(r.validDescentMode).toBe('ramp');
+  expect(r.roofCrouched).toBe(true);
+  expect(r.roofFloor).toBe(4);
+  expect(r.roofMode).toBe('walk');
+});
+
+test('T04d: aviso de aproximação do biplano (1× por aproximação, só mesmo piso) + ajuda diz que pular não salva', async ({ page }) => {
+  await openGame(page);
+  const r = await page.evaluate(() => {
+    const T = window.KK.test;
+    const msgEl = () => document.getElementById('msg').textContent;
+    const clearKeys = () => { for (const key of ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', ' ']) T.setKey(key, false); };
+    const setup = () => {
+      clearKeys();
+      T.reset(); T.freeze(true); T.setLevel(6);
+      T.clearObstaclesProbe(); T.setLives(4); T.setTime(60);
+      T.placeThief(100, 3); T.placePlayer(900, 0);
+      T.setKey('ArrowDown', true); // agachado: o biplano passa por cima (mede-se o aviso, não a colisão)
+    };
+    // Conta transições para a mensagem conter "BIPLANO"; após o 1º aviso, observa mais `windowAfter` ticks.
+    const countWarnings = (maxTicks, windowAfter) => {
+      let first = -1, transitions = 0, prev = false;
+      for (let i = 0; i < maxTicks; i++) {
+        T.step(0.016);
+        const has = msgEl().includes('BIPLANO');
+        if (has && !prev) { transitions++; if (first < 0) first = i; }
+        prev = has;
+        if (first >= 0 && i >= first + windowAfter) break;
+      }
+      clearKeys();
+      return { first, transitions, lives: T.state().lives };
+    };
+    // A) mesmo piso: biplano a 400u vindo em direção ao policial → aviso dispara e NÃO repete na janela
+    setup();
+    T.spawnObstacleProbe('plane', 0, 1300, { dir: -1 });
+    const sameFloor = countWarnings(400, 60);
+    // B) outro piso: mesmo trajeto no andar 1 → nenhum aviso no andar 0
+    setup();
+    T.spawnObstacleProbe('plane', 1, 1300, { dir: -1 });
+    const otherFloor = countWarnings(260, 60);
+    T.freeze(false);
+    return { sameFloor, otherFloor };
+  });
+  expect(r.sameFloor.first).toBeGreaterThanOrEqual(0); // avisou ao entrar a ~240u
+  expect(r.sameFloor.transitions).toBe(1);             // 1× por aproximação (sem re-disparo na janela)
+  expect(r.sameFloor.lives).toBe(4);                   // agachado: sobreviveu (aviso não matou nem colidiu)
+  expect(r.otherFloor.first).toBe(-1);                 // biplano em outro piso não avisa
+  expect(r.otherFloor.transitions).toBe(0);
+  const help = await page.evaluate(() => Array.from(document.querySelectorAll('#title p')).map(p => p.textContent).join(' '));
+  expect(help).toContain('pular não salva');
+});
+
 test('T04b: policial inicia no canto oposto à escada rolante do piso 0 — ímpar à direita, par à esquerda; ladrão segue em ELEV_X (andar 1)', async ({page})=>{
   await openGame(page);
   const r=await page.evaluate(()=>{

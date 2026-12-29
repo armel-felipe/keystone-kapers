@@ -60,7 +60,7 @@
   <p class="sub">PERSEGUIÇÃO 16-BIT · SHOPPING COM 4 ANDARES + COBERTURA</p>
   <p><b>←/→</b> correr · <b>Espaço</b> saltar · <b>↓</b> agachar (ou descer escadas / sair do elevador) · <b>↑</b> subir escadas e embarcar no elevador com as portas abertas · <b>P</b> pausa · <b>R</b> reinicia · <b>Esc</b> encerra</p>
   <p><b>Controle físico:</b> D-pad/analógico move · <b>A</b> saltar · <b>Start</b> pausa — teclado e controle funcionam juntos · <b>C</b> calibra controle novo/estranho</p>
-  <p><b>60 s</b> por tentativa (alerta ≤ 10 s). Obstáculo comum: <b>−9 s</b> + 0,75 s de invulnerabilidade. <b>Biplano</b>: agache (↓) — em pé custa 1 vida. <b>Saco/joia</b>: +50 pts / +9 s (teto 60 s; máx. 4 por tentativa). <b>4 vidas</b>; vida extra a cada 10.000 pts.</p>
+  <p><b>60 s</b> por tentativa (alerta ≤ 10 s). Obstáculo comum: <b>−9 s</b> + 0,75 s de invulnerabilidade. <b>Biplano</b>: agache (↓) — pular não salva; em pé custa 1 vida. <b>Saco/joia</b>: +50 pts / +9 s (teto 60 s; máx. 4 por tentativa). <b>4 vidas</b>; vida extra a cada 10.000 pts.</p>
   <p><b>Capture o ladrão</b> (contato no mesmo piso): 100×s nas fases 1–8 · 200×s nas 9–16 · 300×s nas 17+, em segundos restantes. O ladrão planeja a fuga: escadas, descidas e até o elevador. Na <b>cobertura</b> chama o <b>helicóptero</b> — capture-o antes do embarque concluir ou perderá 1 vida.</p>
   <p class="blink">&gt;&gt; PRESSIONE ENTER (OU A / START) PARA COMEÇAR &lt;&lt;</p>
   <div class="ver" id="kkver"></div>
@@ -70,7 +70,7 @@
 /* Versionamento visível (pedido do dono, 2026-12-14): fonte única da versão — exibida no rodapé da
    tela título e exposta em KK.version. Convenção: semver (vMAJOR.MINOR.PATCH) + tag git anotada;
    histórico em CHANGELOG.md. */
-const KK_VERSION='v1.6.0';
+const KK_VERSION='v1.6.1';
 document.getElementById('kkver').textContent=KK_VERSION;
 /* ============ CONFIG ============ */
 /* Tunáveis centrais (Tarefa 1.1). Valores conforme SPEC §3.1/§4.1. */
@@ -163,6 +163,7 @@ function R(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),M
 let state='title',level=1,score=0,lives=CONFIG.LIVES_MAX,timeLeft=CONFIG.TIME_MAX,timeMax=CONFIG.TIME_MAX,paused=false;
 let camX=0;
 let obstacles=[],bonuses=[],heliActive=false,heliT=0,msgTimer=0;
+let planeWarnIds=new Set(); // v1.6.1 (roadmap §7/R2): biplanos já avisados na aproximação atual (1× por aproximação)
 let heliX=80;
 /* Helicóptero (Tarefa 4.2 — SPEC §8): máquina de estados do resgate.
    heliState ∈ {INACTIVE,APPROACH,READY,BOARDING,DEPARTING,ESCAPED}.
@@ -420,7 +421,7 @@ function makeObstacle(type,floor,x,opts={}){
   else if(type==='plane'){ o.hit={w:40,h:OB.PLANE_TH}; o.speed=planeSpeed(); o.state='flight'; o.pose={base:OB.PLANE_BASE}; }
   return o;
 }
-function clearObstacles(){obstacles=[];bonuses=[];}
+function clearObstacles(){obstacles=[];bonuses=[];planeWarnIds.clear();}
 /* Segurança de spawn (§9.5): proíbe spawn a <140 u do policial no MESMO piso, sobre portas/escadas/cabine
    ou sobreposto a outro obstáculo. (O validador completo de superabilidade/onda é da Task 5.2.) */
 function obstacleSpotFree(f,x){
@@ -494,6 +495,11 @@ function spawnObstacles(){
 /* Movimento: subpasso fixo (independente de framerate) — cada obstáculo integra em passos ≤1/60 s.
    A colisão varrida (prevX→x em checkCollisions) garante que obstáculos rápidos não atravessem o policial. */
 const OB_SUBSTEP=1/60;
+/* v1.6.1 (roadmap §7/R2): raio de aviso do biplano. Entra em 240 u (mesmo piso, policial em walk —
+   agachado também avisa: a mensagem reforça a ação); rearma ao se afastar além de 320 u, para que a
+   próxima patrulha/rebote possa avisar de novo (1× por aproximação). Pular NÃO desvia do biplano
+   (janela segura < janela de perigo em qualquer fase — medição da investigação): só ↓ salva. */
+const PLANE_WARN=240,PLANE_WARN_REARM=320;
 function updateObstacles(dt){
   for(const o of obstacles) o.prevX=o.x; // colisão varrida: posição inicial do quadro (antes dos subpassos)
   const n=Math.max(1,Math.ceil(dt/OB_SUBSTEP)), h=dt/n;
@@ -502,6 +508,16 @@ function updateObstacles(dt){
     else if(o.type==='ball')updateBall(o,h);
     else if(o.type==='plane')updatePlane(o,h);
     // radio: imóvel (speed=0) — sem movimento (§9.4)
+  }
+  for(const o of obstacles){ // aviso de aproximação (uma vez por biplano por aproximação)
+    if(o.type!=='plane')continue;
+    if(o.floor!==player.floor){planeWarnIds.delete(o.id);continue;}
+    const d=Math.abs(o.x-player.x);
+    if(d>PLANE_WARN_REARM){planeWarnIds.delete(o.id);continue;} // saiu de alcance: rearma
+    if(d<PLANE_WARN&&player.mode==='walk'&&!planeWarnIds.has(o.id)){
+      planeWarnIds.add(o.id);
+      showMsg('BIPLANO — AGACHE (↓)!',1.2);
+    }
   }
 }
 /* FLUXO DE APROXIMAÇÃO FRONTAL DO CARRINHO (§9.2): patrulha → ativação (240 u, direção ao policial)
@@ -800,8 +816,9 @@ function updateElev(dt){
 
 /* ============ JOGADOR ============ */
 /* Zonas de entrada das escadas (SPEC §5): subir usa upConn(floor) (conexão from===floor);
-   descer usa downConn(floor) (conexão to===floor) — NUNCA a conexão f→f+1 para descer. */
-function onStairsZone(x,floor){return stairs.some(s=>(s.from===floor||s.to===floor)&&Math.abs(x-s.lowerX)<20);}
+   descer usa downConn(floor) (conexão to===floor) — NUNCA a conexão f→f+1 para descer.
+   v1.6.1: a checagem posicional onStairsZone (que bloqueava o agachar em qualquer coluna de
+   escada do andar) foi removida — ↓ só é reservado quando inicia descida real (ver updatePlayer). */
 function updatePlayer(dt){
   const up=keys['ArrowUp']||gp.up,down=keys['ArrowDown']||gp.down,left=keys['ArrowLeft']||gp.left,right=keys['ArrowRight']||gp.right,jump=keys[' ']||gp.jump;
   player.crouch=false;
@@ -811,11 +828,15 @@ function updatePlayer(dt){
     if(mv)player.dir=mv; // Tarefa 6.2: direção de frente para espelhamento (só desenho)
     player.x=clamp(player.x+mv*OFF_SPEED*dt,BX0+10,BX1-10);   // extensão TOTAL do mapa
     /* Prioridade de controles (SPEC §2, Tarefa 3.2): ↓ agacha apenas quando NENHUMA conexão está
-       acessível. Escadas: fora da zona da escada do andar. Elevador: a conexão só está acessível
+       acessível. Escada: reserva ↓ somente na coluna que realmente inicia uma descida; estar perto
+       de uma escada que sobe (ou sem conexão de descida) não bloqueia o agachamento. Elevador: a conexão só está acessível
        com a MESMA regra do embarque físico (fase OPEN + cabine no andar do policial + zona da porta)
        — com a cabine ausente/porta fechada, ↓ agacha normalmente junto ao elevador. */
     const elevConnOpen=elev.phase==='OPEN'&&elev.stop===player.floor&&Math.abs(player.x-ELEV_X)<24;
-    if(down&&player.grounded&&!onStairsZone(player.x,player.floor)&&!elevConnOpen)player.crouch=true;
+    const roofLock=player.floor===ROOF&&!CONFIG.ROOF_RETURNABLE;
+    const dc=player.floor>0?downConn(player.floor):null;
+    const downStairsOpen=!!(down&&player.grounded&&player.floor>0&&!roofLock&&dc&&Math.abs(player.x-dc.lowerX)<20);
+    if(down&&player.grounded&&!downStairsOpen&&!elevConnOpen)player.crouch=true;
     if(jump&&player.grounded&&!player.crouch){player.vy=JUMP_V;player.grounded=false;beep(320,0.06,'square');}
     if(!player.grounded){player.vy-=G*dt;player.py-=player.vy*dt;
       if(player.py>=line(player.floor)){player.py=line(player.floor);player.vy=0;player.grounded=true;
@@ -829,9 +850,7 @@ function updatePlayer(dt){
         // compromisso — o policial NÃO desce do telhado via ↓ (downConn(ROOF) é a conexão 3→4;
         // bloquear aqui torna a alternativa reversível uma simples troca de config). O ladrão em FUGA
         // desce pelos andares internos (v1.4.2), mas no telhado segue comprometido com o helicóptero.
-        const roofLock=player.floor===ROOF&&!CONFIG.ROOF_RETURNABLE;
         if(!roofLock){
-        const dc=downConn(player.floor); // conexão (floor-1)→floor (coluna X_{floor-1})
         if(dc&&Math.abs(player.x-dc.lowerX)<20){player.mode='ramp';player.rampX=dc.lowerX;player.rampFrom=player.floor;player.rampTo=player.floor-1;player.rampT=0;player.grounded=false;}
         }
       }

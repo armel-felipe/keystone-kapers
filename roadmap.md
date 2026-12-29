@@ -16,6 +16,7 @@ O ledger detalhado de minors deferred (mapa de recuperação) fica em
 - **v1.5.0** (2026-12-28): policial redesenhado e aprovado no gauntlet `policial-sheet-03` — 22×44 em pixel art cor livre (`OPAL`, 36 cores em rampas), idle/run ×6, quadril e rosto de perfil 3/4; sem mudança de regras/hitboxes; suíte 58/58 verde.
 - **v1.5.1** (2026-12-28): policial fiel à imagem de referência anexada — matrizes extraídas/limpas da referência, `OPAL` 33 cores, largura 20–33 px por pose (agachado 19×22 = hitbox), 4 vistas + idle/andar/correr/agachar/interagir ×6; prévia de aprovação em `docs/preview-policial-referencia.html`; sem mudança de regras/hitboxes; suíte 58/58 verde.
 - **v1.6.0** (2026-12-29): ladrão fiel à imagem de referência anexada — matrizes extraídas/limpas da referência, `TPAL` 32 cores, largura 20–39 px por pose (agachado 22 = hitbox), 4 vistas + idle/andar/correr/agachar/interagir ×6; prévia de aprovação em `docs/preview-ladrao-referencia.html`; sem mudança de regras/hitboxes; suíte 58/58 verde.
+- **v1.6.1** (2026-12-29): mortes aparentes por biplano corrigidas — `↓` agacha quando não inicia descida (era posicional, bloqueava colunas de subida); aviso "BIPLANO — AGACHE (↓)!" 1× por aproximação a 240 u; ajuda diz que pular não salva; testes T04c/T04d; sem mudança de física/hitboxes/regras; suíte 60/60 verde (§7).
 - `kk.html` single-file, zero dependências de runtime, UI pt-BR, arte 16-bit procedural (Canvas 2D).
 - Revisão whole-branch (d67f701..HEAD): ✅ entregável, zero Critical/Important.
 
@@ -170,3 +171,43 @@ dono, 2026-12-16). Fora do escopo das entregas atuais; registrado para não perd
 - Cada item acima vira uma tarefa com critério de aceite mensurável ao ser iniciado.
 - Minors novos descobertos durante o trabalho entram no ledger (`.superpowers/.../progress.md`) como
   `minor (deferred)` ou são resolvidos imediatamente, conforme a severidade.
+
+## 7. Prevenir mortes aparentes por biplano — ✅ CONCLUÍDA (v1.6.1, 2026-12-29)
+
+**Problema observado:** o policial perde vida com tempo restante e sem uma colisão reconhecível. Bola,
+carrinho e rádio só aplicam −9 s; com tempo útil restante, as mortes vêm do biplano ou da fuga explícita
+do helicóptero. A investigação reproduziu colisões fatais do biplano quando `↓` está segurado em zonas
+de escada nas quais o código bloqueia o agachamento embora `↓` não inicie uma descida. Também confirmou
+que pular não oferece uma janela prática de escape.
+
+**Escopo aprovado:** corrigir a disponibilidade do agachamento e deixar a regra do biplano explícita;
+não alterar física do pulo, hitboxes, dano/penalidade dos obstáculos comuns, timer, IA ou regras de
+captura/fuga. Sem período de graça novo em escada/elevador.
+
+**Plano e critérios de aceite:**
+1. `↓` só deixa de agachar quando inicia uma descida válida naquele piso/coluna; nos demais casos,
+   inclusive piso 0, coluna de partida e telhado bloqueado, agacha normalmente.
+2. Testes de regressão cobrem zona morta piso 0 + biplano, coluna de partida, descida legítima na
+   coluna de chegada e bloqueio de descida do telhado.
+3. Ao entrar na proximidade de um biplano do mesmo piso, exibir uma vez por aproximação
+   “BIPLANO — AGACHE (↓)!”; atualizar a ajuda para dizer que pular não desvia do biplano.
+4. Rodar a suíte Playwright completa e atualizar changelog/spec/documentação. Versionamento previsto:
+   `v1.6.1`.
+
+**Evidência inicial:** varredura automatizada no nível 6 reproduziu o bloqueio de `↓` em colunas de
+escada e mortes por biplano; controle fora dessas zonas agacha e sobrevive. Testes de bola, carrinho e
+rádio com 60 s mantiveram 4 vidas e aplicaram −9 s. Resultado a preservar e formalizar nos testes da
+suíte antes da alteração de produção.
+
+**Resultado (executado em `fix/plane-death-clarity`):**
+- **R1:** `updatePlayer` reserva `↓` apenas quando inicia descida real (`downConn(floor)` acessível +
+  `player.floor>0 && !roofLock`), substituindo a checagem posicional `onStairsZone`. Colunas de partida
+  e piso 0 voltam a agachar; descidas legítimas (coluna de chegada) e `roofLock` intactos.
+  Teste **T04c** (RED→GREEN: antes, vida 4→3 na zona morta do piso 0; depois, agacha e sobrevive).
+- **R2:** aviso **"BIPLANO — AGACHE (↓)!"** 1× por aproximação (raio 240 u, rearma >320 u, limpado por
+  tentativa via `clearObstacles`) em `updateObstacles`; ajuda da tela título e README dizem que
+  **pular não salva** (janela segura ≈ 0,17 s < perigo ≈ 0,20 s — impossível em qualquer fase).
+  Teste **T04d** (RED→GREEN: aviso dispara 1× no mesmo piso, nunca em outro piso; ajuda atualizada).
+- Suíte completa **60/60** verde; `KK_VERSION='v1.6.1'`; CHANGELOG/SPEC §2/§9.4/README atualizados.
+- **Pendente (não aprovado, documentado):** grace pós-emergência de escada/elevador (~0,35 s, reusaria
+  `invulnT`) para o caso M3 (colisão real no tick de chegada) — é mudança de regra; exige decisão do dono.
