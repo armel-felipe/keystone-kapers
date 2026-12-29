@@ -1,0 +1,74 @@
+{
+  "character": "ladrao",
+  "input": "ladrao-referencia.png",
+  "logical_height": 44,
+  "ref_height_px": 163,
+  "rows": {
+    "views": {
+      "band": [
+        895,
+        52,
+        2020,
+        283
+      ],
+      "count": 4
+    },
+    "idle": {
+      "band": [
+        895,
+        311,
+        2020,
+        489
+      ],
+      "count": 6
+    },
+    "walk": {
+      "band": [
+        895,
+        511,
+        2020,
+        690
+      ],
+      "count": 6
+    },
+    "run": {
+      "band": [
+        895,
+        715,
+        2020,
+        883
+      ],
+      "count": 6
+    },
+    "crouch": {
+      "band": [
+        895,
+        905,
+        2020,
+        1091
+      ],
+      "count": 6
+    },
+    "interact": {
+      "band": [
+        895,
+        1114,
+        2020,
+        1307
+      ],
+      "count": 6
+    }
+  },
+  "options": {
+    "sat_thr": 105,
+    "val_thr": 65,
+    "dark_thr": 18,
+    "min_area": 250,
+    "close": 5,
+    "palette_size": 32,
+    "forbid_midgray_middle": true,
+    "crouch_source": "crouch",
+    "crouch_frame": 2,
+    "crouch_target_height": 22
+  }
+}

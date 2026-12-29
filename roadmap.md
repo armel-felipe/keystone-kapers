@@ -15,6 +15,7 @@ O ledger detalhado de minors deferred (mapa de recuperação) fica em
 - **v1.4.2** (2026-12-20): IA do ladrão — percepção frontal 3200 (conceito de "de frente"), modos META↔FUGA com toggle por surpresa de frente, encurralamento só sem escada E sem elevador (regra do dono), fix da oscilação f0↔f1 (elevador autorizado quando geometricamente encrecado), fix da escada rolante (descida espelhada/28 px); suíte 58/58 verde.
 - **v1.5.0** (2026-12-28): policial redesenhado e aprovado no gauntlet `policial-sheet-03` — 22×44 em pixel art cor livre (`OPAL`, 36 cores em rampas), idle/run ×6, quadril e rosto de perfil 3/4; sem mudança de regras/hitboxes; suíte 58/58 verde.
 - **v1.5.1** (2026-12-28): policial fiel à imagem de referência anexada — matrizes extraídas/limpas da referência, `OPAL` 33 cores, largura 20–33 px por pose (agachado 19×22 = hitbox), 4 vistas + idle/andar/correr/agachar/interagir ×6; prévia de aprovação em `docs/preview-policial-referencia.html`; sem mudança de regras/hitboxes; suíte 58/58 verde.
+- **v1.6.0** (2026-12-29): ladrão fiel à imagem de referência anexada — matrizes extraídas/limpas da referência, `TPAL` 32 cores, largura 20–39 px por pose (agachado 22 = hitbox), 4 vistas + idle/andar/correr/agachar/interagir ×6; prévia de aprovação em `docs/preview-ladrao-referencia.html`; sem mudança de regras/hitboxes; suíte 58/58 verde.
 - `kk.html` single-file, zero dependências de runtime, UI pt-BR, arte 16-bit procedural (Canvas 2D).
 - Revisão whole-branch (d67f701..HEAD): ✅ entregável, zero Critical/Important.
 

@@ -7,6 +7,25 @@ Versionamento do projeto. Convenção (a partir de **v1.2.1**): **semver** `vMAJ
 Tags anteriores à convenção usam nomeação temática (`v1.0-16bit`, `v1.1-gamepad`, `v1.2-calo`) — mantidas
 como estão (tags publicadas não são recriadas).
 
+## [v1.6.0] — 2026-12-29
+
+**Alterado (arte — ladrão agora fiel à imagem de referência anexada; hitboxes e regras intactas):**
+- `SPR.thief` e `TPAL` substituídos pelas matrizes extraídas/limpas da própria referência
+  (`docs/references/ladrao-referencia.png`) via pipeline determinístico
+  `.opencode/skills/gerar-sprites-referencia/scripts/sprite_pipeline.py` (layout manual → extract →
+  validate → prévia → import). Paleta `TPAL` de **32 cores**; cinzas médios restritos a rosto/botas;
+  sem artefatos cinzas no torso.
+- Silhueta e proporções fiéis: boné com ponta caída, camisa listrada, saco, calça escura e
+  botas vermelhas/brancas. Largura por quadro acompanha a pose (idle 21–22×44, andar 22–27×44,
+  correr 30–39×42, agachar 23–28×33–44, interagir 23–36×35–44, vistas 20–23×44); agachamento
+  profundo reduzido para **22 px** (= hitbox agachado). `idle`/`run` seguem ×6 com loop em
+  `drawChar` (`artT*4 %6` e `animT*6 %6`); `travel` de `walk[2]`, `board` de `interact[3]`.
+- Prévia de aprovação em `docs/preview-ladrao-referencia.html` (autocontida) + screenshot
+  `docs/screenshots/ladrao-referencia-preview.png`; artefatos reprodutíveis
+  `docs/references/ladrao-referencia-layout.json` e `docs/references/ladrao-referencia-sprites.json`.
+  Screenshot em jogo: `docs/screenshots/kk-v1.6.0-ladrao-referencia.png`.
+- Sem mudança de regras, hitboxes, física, IA ou outros sprites. Suíte **58/58** verde.
+
 ## [v1.5.1] — 2026-12-28
 
 **Corrigido (arte — policial agora fiel à imagem de referência anexada; hitboxes e regras intactas):**

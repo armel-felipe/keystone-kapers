@@ -68,6 +68,19 @@ node tests/import-officer-referencia.js              # aplica a prévia aprovada
 node tests/screenshot-preview-referencia.js          # docs/screenshots/policial-referencia-preview.png
 ```
 
+**Prévia do ladrão (v1.6.0):** para regerar a folha de aprovação a partir da referência
+(layout versionado em `docs/references/ladrao-referencia-layout.json`):
+
+```sh
+python3 .opencode/skills/gerar-sprites-referencia/scripts/sprite_pipeline.py extract \
+  --config docs/references/ladrao-referencia-layout.json --out runs/ladrao-referencia
+python3 .opencode/skills/gerar-sprites-referencia/scripts/sprite_pipeline.py validate \
+  --sprites runs/ladrao-referencia/sprites.json
+# só após aprovação humana da prévia:
+python3 .opencode/skills/gerar-sprites-referencia/scripts/sprite_pipeline.py import \
+  --sprites runs/ladrao-referencia/sprites.json --html kk.html --version vX.Y.Z
+```
+
 ## Deploy
 
 O jogo é publicado como arquivo único `kk.html` — não há build. Em produção, o Caddy do host
@@ -102,7 +115,13 @@ curl -s https://armelfelipe.com.br/kk/ | grep -o "KK_VERSION='[^']*'"
   paleta `OPAL` (33 cores em rampas por material), idle/run ×6, vistas 4 direções, andar/agachar/interagir
   ×6; largura por quadro acompanha a pose e o agachado profundo é 19×22 (= hitbox 22). Prévia em
   `docs/preview-policial-referencia.html`; gerador `tests/build-policial-referencia-preview.py` e
-  importador `tests/import-officer-referencia.js`. O ladrão segue em 24×44 via `CPAL`/`MAT`.
+  importador `tests/import-officer-referencia.js`.
+- **Ladrão 20–39×44** (v1.6.0, fiel à referência anexada): matrizes extraídas e limpas da referência via
+  paleta `TPAL` (32 cores), idle/run ×6, vistas 4 direções, andar/agachar/interagir ×6; largura por
+  quadro acompanha a pose e o agachamento profundo é 22 px (= hitbox 22). Prévia em
+  `docs/preview-ladrao-referencia.html`; pipeline determinístico
+  `.opencode/skills/gerar-sprites-referencia/scripts/sprite_pipeline.py` (extract → validate → prévia →
+  import); artefatos reprodutíveis em `docs/references/ladrao-referencia-*`.
 - **Gamepad:** `gamepadMap(gp, cal)` é função pura — baseline padrão (botões 12–15 + eixos 0/1, deadzone 0.25)
   **OR** fontes calibradas; calibração guiada persistida em `localStorage['kk-gpmap:'+gamepad.id]` (schema `{v:1,map,ts}`).
 - **Chrome e gamepad:** o navegador só expõe o gamepad após interação real do usuário (clique físico/tecla) —
