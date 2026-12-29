@@ -277,6 +277,26 @@ const CALO_PHASES=[['← ESQUERDA','left'],['→ DIREITA','right'],['↑ CIMA','
 let caloOpen=false,caloPi=0,caloRest=null,caloMap=null,caloWaitingRelease=false,caloAutoDone=false,caloId='';
 function loadCalo(id){try{const o=JSON.parse(localStorage.getItem('kk-gpmap:'+id));return (o&&o.v===1&&o.map)?o.map:null;}catch(e){return null;}}
 function saveCalo(id,map){try{localStorage.setItem('kk-gpmap:'+id,JSON.stringify({v:1,map,ts:Date.now()}));}catch(e){}}
+/* ============ RECORDES (roadmap §8 — v1.7.0) ============ */
+/* Tabela de recordes PERMANENTE (pedido do dono): chave 'kk-hs' SEM versão do jogo — a tabela não é
+   resetada nem reescrita entre atualizações. Valor {v:1,list:[{n,f,s}]} (mesmo formato dos kk-gpmap),
+   máx. 15 entradas em score DESCENDENTE, empate mantém a ordem de inserção (sort estável). JSON
+   corrompido ou entrada inválida → tabela vazia sem crash (all-or-nothing, padrão loadCalo). Nome:
+   charset estrito A-Z0-9_-@, auto-uppercase, acentos DESCARTADOS (não normalizados — D2: "JOÃO"→"JOO"),
+   máx. 10 caracteres. submit retorna a posição na tabela (0-14) ou -1 se não classificou. */
+const HS_KEY='kk-hs',HS_MAX=15,HS_NAME_MAX=10;
+function loadHighScores(){try{const o=JSON.parse(localStorage.getItem(HS_KEY));
+  if(!o||o.v!==1||!Array.isArray(o.list))return[];
+  for(const e of o.list){if(!e||typeof e.n!=='string'||typeof e.f!=='number'||typeof e.s!=='number')return[];}
+  return o.list;}catch(e){return[];}}
+function saveHighScores(list){try{localStorage.setItem(HS_KEY,JSON.stringify({v:1,list:list}));}catch(e){}}
+function sanitizeName(s){return String(s).toUpperCase().replace(/[^A-Z0-9_@-]/g,'').slice(0,HS_NAME_MAX);}
+function submitHighScore(name,level,score){const list=loadHighScores();
+  const e={n:sanitizeName(name),f:level,s:score};
+  const all=list.concat([e]);all.sort((a,b)=>b.s-a.s); // estável: empate → registro anterior primeiro
+  const rank=all.indexOf(e);const cut=all.slice(0,HS_MAX);saveHighScores(cut);
+  return rank<HS_MAX?rank:-1;}
+function qualifiesHighScore(score){const l=loadHighScores();return l.length<HS_MAX||score>l[HS_MAX-1].s;}
 function startCalo(){
   caloOpen=true;caloPi=0;caloRest=null;caloWaitingRelease=false;caloId='';caloAutoDone=true; // consome o gatilho automático (uma vez por página)
   caloMap={up:{axes:[],btns:[]},down:{axes:[],btns:[]},left:{axes:[],btns:[]},right:{axes:[],btns:[]},jump:{axes:[],btns:[]},pause:{axes:[],btns:[]}};
@@ -1921,6 +1941,15 @@ window.KK.test = {
      T20 usa para afirmar "ondas superáveis" na fase 30. */
   superableProbe(){ return waveSuperable(obstacles); },
   setConfigProbe(k,v){ CONFIG[k]=v; },
+  /* Recordes §8 (v1.7.0): listar/limpar/gravar + qualificação e sanitização — mesmo pipeline real
+     usado pelo jogo (THS1/THS2 afirmam o comportamento gravado, não um mock). */
+  highScoresProbe:{
+    list(){ return loadHighScores(); },
+    clear(){ try{ localStorage.removeItem(HS_KEY); }catch(e){} },
+    submit(n,f,s){ return submitHighScore(n,f,s); },
+    qualifies(s){ return qualifiesHighScore(s); },
+    sanitize(s){ return sanitizeName(s); }
+  },
   state(){ return snapshot(); },
   /* Geometria COMPUTADA do minimapa (Tarefa 2.3): mesmas funções de transformação de draw()
      (mmX/myFloor/myWorld + mmStairDiag) — o teste afirma a estrutura lógica real, não um mock. */

@@ -2050,3 +2050,96 @@ test('TGP13: tela título exibe a versão (KK.version) — versionamento visíve
   expect(r.ver).toMatch(/^v\d+\.\d+/);
   expect(r.footer).toBe(r.ver);
 });
+
+/* ===== v1.7.0 — Registro de recordes (roadmap §8) ===== */
+/* THS1: lógica da tabela (ordenação desc / corte em 15 / empate estável), chave PERMANENTE sem versão,
+   persistência entre reloads, storage corrompido/entrada inválida → tabela vazia sem crash,
+   qualificação top-15 (plenária: score estritamente maior que o 15º). */
+test('THS1: recordes — kk-hs persiste entre reloads, ordena desc, corta em 15, empate estável, corrompido → vazio', async ({ page }) => {
+  await openGame(page);
+  // Act 1: submit ordena por score descendente; grava em kk-hs (chave sem versão do jogo)
+  const r1 = await page.evaluate(() => {
+    const P = window.KK.test.highScoresProbe;
+    P.clear();
+    P.submit('AAA', 1, 100);
+    P.submit('BBB', 2, 300);
+    P.submit('CCC', 3, 200);
+    return { list: P.list(), raw: localStorage.getItem('kk-hs') };
+  });
+  expect(r1.list.map(e => e.n)).toEqual(['BBB', 'CCC', 'AAA']);
+  expect(r1.raw).not.toBeNull();
+  expect(JSON.parse(r1.raw).v).toBe(1);
+  // Act 2: corte em 15 (20 submits → top 15) + empate estável (registro anterior primeiro)
+  const r2 = await page.evaluate(() => {
+    const P = window.KK.test.highScoresProbe;
+    P.clear();
+    for (let i = 0; i < 20; i++) P.submit('N' + i, 1, 1000 + i);
+    P.submit('TIE1', 1, 5000);
+    P.submit('TIE2', 1, 5000); // empate com TIE1: anterior (TIE1) fica primeiro
+    const list = P.list();
+    return { names: list.map(e => e.n), len: list.length };
+  });
+  expect(r2.len).toBe(15);
+  expect(r2.names.slice(0, 4)).toEqual(['TIE1', 'TIE2', 'N19', 'N18']);
+  expect(r2.names[14]).toBe('N7');
+  // Act 3: persistência entre reloads — mesma chave, tabela sobrevive à recarga da página
+  await page.reload();
+  await page.waitForFunction(() => window.KK && window.KK.test && window.KK.test.ready);
+  const r3 = await page.evaluate(() => window.KK.test.highScoresProbe.list().map(e => e.n));
+  expect(r3).toEqual(r2.names);
+  // Act 4: storage corrompido → tabela vazia sem crash; submit seguinte recupera
+  // Act 5: entrada inválida na lista → tabela vazia sem crash (mesmo padrão all-or-nothing de loadCalo)
+  const r45 = await page.evaluate(() => {
+    const P = window.KK.test.highScoresProbe;
+    localStorage.setItem('kk-hs', '{{not json');
+    const corrupt = P.list();
+    localStorage.setItem('kk-hs', JSON.stringify({ v: 1, list: [{ n: 'OK', f: 1, s: 10 }, { n: 5 }] }));
+    const invalid = P.list();
+    P.submit('REC', 1, 42);
+    return { corrupt, invalid, recovered: P.list().map(e => e.n) };
+  });
+  expect(r45.corrupt).toEqual([]);
+  expect(r45.invalid).toEqual([]);
+  expect(r45.recovered).toEqual(['REC']);
+  // Act 6: qualificação — tabela vazia classifica qualquer score; plenária só score MAIOR que o 15º
+  const r6 = await page.evaluate(() => {
+    const P = window.KK.test.highScoresProbe;
+    P.clear();
+    const empty = P.qualifies(0);
+    for (let i = 0; i < 15; i++) P.submit('E' + i, 1, 100 + i); // 15º lugar = 100
+    return { empty, equal: P.qualifies(100), above: P.qualifies(101) };
+  });
+  expect(r6.empty).toBe(true);
+  expect(r6.equal).toBe(false);
+  expect(r6.above).toBe(true);
+});
+
+/* THS2: sanitização do nome (D2/D3) — auto-uppercase, charset estrito A-Z0-9_-@ com acentos
+   DESCARTADOS (não normalizados: JOÃO → JOO), máx. 10 caracteres; submit grava o nome sanitizado. */
+test('THS2: nome — uppercase automático, charset estrito (acentos descartados), máx. 10', async ({ page }) => {
+  await openGame(page);
+  const r = await page.evaluate(() => {
+    const P = window.KK.test.highScoresProbe;
+    return {
+      joao: P.sanitize('JOÃO'),
+      mixed: P.sanitize('ana_1@x-y'),
+      acc: P.sanitize('çãíõú'),
+      acai: P.sanitize('açaí'),
+      long: P.sanitize('ABCDEFGHIJKL'),
+      punct: P.sanitize('!@#$%'),
+    };
+  });
+  expect(r.joao).toBe('JOO');
+  expect(r.mixed).toBe('ANA_1@X-Y');
+  expect(r.acc).toBe('');
+  expect(r.acai).toBe('AA');
+  expect(r.long).toBe('ABCDEFGHIJ');
+  expect(r.punct).toBe('@');
+  const stored = await page.evaluate(() => {
+    const P = window.KK.test.highScoresProbe;
+    P.clear();
+    P.submit('joão', 3, 100);
+    return P.list()[0].n;
+  });
+  expect(stored).toBe('JOO');
+});
