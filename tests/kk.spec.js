@@ -2143,3 +2143,24 @@ test('THS2: nome — uppercase automático, charset estrito (acentos descartados
   });
   expect(stored).toBe('JOO');
 });
+
+/* THS5: endGame captura score/fase ANTES do reset — o registro usa os valores da partida encerrada,
+   não os valores zerados do estado seguinte (ancoragem: endGame reseta no final). */
+test('THS5: endGame captura score/fase antes do reset (recState)', async ({ page }) => {
+  await openGame(page);
+  await page.evaluate(() => {
+    const T = window.KK.test;
+    T.reset(); T.freeze(true);
+    T.setLevel(7); T.setScore(12345);
+  });
+  await page.keyboard.press('Escape'); // playing → endGame (caminho real)
+  const r = await page.evaluate(() => ({
+    state: window.KK.state, score: window.KK.score, level: window.KK.level,
+    rec: window.KK.test.recState()
+  }));
+  expect(r.state).toBe('gameover');
+  expect(r.score).toBe(0);              // reset ocorreu
+  expect(r.level).toBe(1);
+  expect(r.rec.finalScore).toBe(12345); // captura ANTES do reset
+  expect(r.rec.finalLevel).toBe(7);
+});

@@ -285,6 +285,7 @@ function saveCalo(id,map){try{localStorage.setItem('kk-gpmap:'+id,JSON.stringify
    charset estrito A-Z0-9_-@, auto-uppercase, acentos DESCARTADOS (não normalizados — D2: "JOÃO"→"JOO"),
    máx. 10 caracteres. submit retorna a posição na tabela (0-14) ou -1 se não classificou. */
 const HS_KEY='kk-hs',HS_MAX=15,HS_NAME_MAX=10;
+let recFinal={score:0,level:1}; // valores capturados no endGame (antes do reset) — usados pelo registro (§8)
 function loadHighScores(){try{const o=JSON.parse(localStorage.getItem(HS_KEY));
   if(!o||o.v!==1||!Array.isArray(o.list))return[];
   for(const e of o.list){if(!e||typeof e.n!=='string'||typeof e.f!=='number'||typeof e.s!=='number')return[];}
@@ -385,6 +386,7 @@ function startGame(){initAudio();document.getElementById('title').style.display=
 function resetGame(){level=1;score=0;lives=CONFIG.LIVES_MAX;state='playing';paused=false;
   document.getElementById('title').style.display='none';startLevel();showMsg('JOGO REINICIADO',1.2);}
 function endGame(){state='gameover';showMsg('',0);
+  recFinal={score:score,level:level}; // captura ANTES do reset (§8): o registro usa os valores da partida
   const t=document.getElementById('title');t.style.display='flex';
   document.querySelector('#title h1').textContent='JOGO ENCERRADO';
   document.querySelector('#title .blink').textContent=`PONTUAÇÃO FINAL: ${score} — ENTER`;
@@ -1950,6 +1952,7 @@ window.KK.test = {
     qualifies(s){ return qualifiesHighScore(s); },
     sanitize(s){ return sanitizeName(s); }
   },
+  recState(){ return { finalScore: recFinal.score, finalLevel: recFinal.level }; }, // §8: captura pré-reset
   state(){ return snapshot(); },
   /* Geometria COMPUTADA do minimapa (Tarefa 2.3): mesmas funções de transformação de draw()
      (mmX/myFloor/myWorld + mmStairDiag) — o teste afirma a estrutura lógica real, não um mock. */
