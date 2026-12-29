@@ -2305,20 +2305,88 @@ test('THS4: overlay aberto suspende controles — sem vazamento de teclado nem g
   expect(r1.name).toBe('RCP');       // foram apêndices do nome, não comandos do jogo
   expect(r1.calo).toBe('none');      // C não abriu calibração
   expect(r1.keyLeft).toBe(false);    // seta não chegou a keys[] (sem vazamento)
-  // gamepad: Start/A não iniciam jogo nem saltam (bordas suspensas enquanto recOpen)
+  // gamepad (§8 D4): Start é consumido como PULAR — fecha o overlay SEM iniciar o jogo;
+  // navegação completa (cursor/A/B) é território do THS6
   const r2 = await page.evaluate(() => {
     const T = window.KK.test;
     window.__pad.buttons[9].pressed = true; // Start
     for (let i = 0; i < 4; i++) T.pollGamepad();
     const s1 = { state: window.KK.state, open: T.recState().open };
     window.__pad.buttons[9].pressed = false;
-    window.__pad.buttons[0].pressed = true; // A
     for (let i = 0; i < 4; i++) T.pollGamepad();
-    window.__pad.buttons[0].pressed = false;
-    return { s1, state: window.KK.state, open: T.recState().open };
+    return { s1, state: window.KK.state };
   });
-  expect(r2.s1.state).toBe('gameover'); // Start não iniciou o jogo
-  expect(r2.s1.open).toBe(true);
-  expect(r2.state).toBe('gameover');    // A não causou nada
-  expect(r2.open).toBe(true);
+  expect(r2.s1.state).toBe('gameover'); // Start não iniciou o jogo (consumido como PULAR)
+  expect(r2.s1.open).toBe(false);       // PULAR fechou o overlay (D4)
+  expect(r2.state).toBe('gameover');
+});
+
+/* THS6 (§8 item 3/D4): gamepad opera o teclado virtual — D-pad/analógico move o cursor (recTick),
+   A seleciona a tecla, B = ⌫, Start = PULAR (fecha sem gravar e SEM iniciar o jogo). Sessão 2:
+   gravação completa via gamepad (A dígita, cursor até GRAVAR, A salva). */
+test('THS6: gamepad — cursor com D-pad, A seleciona, B = ⌫, Start = PULAR; GRAVAR salva', async ({ page }) => {
+  await page.addInitScript(PAD_STUB);
+  await openGame(page);
+  await page.evaluate(() => {
+    const P = window.KK.test.highScoresProbe; P.clear();
+    const T = window.KK.test; T.reset(); T.freeze(true); T.setScore(800);
+  });
+  await page.keyboard.press('Escape'); // → overlay (classificou: tabela vazia)
+  // Sessão 1: navegação + PULAR
+  const r = await page.evaluate(() => {
+    const T = window.KK.test, pad = window.__pad;
+    const press = btn => { pad.buttons[btn].pressed = true;
+      for (let i = 0; i < 3; i++) T.pollGamepad();
+      pad.buttons[btn].pressed = false;
+      for (let i = 0; i < 3; i++) T.pollGamepad(); };
+    const st = () => ({ cur: T.recState().cursor, name: T.recState().name, open: T.recState().open });
+    const out = {};
+    out.open = st();                 // cursor começa em 0 (tecla '1')
+    press(15); out.right = st();     // D-pad direita → cursor 1 ('2')
+    press(0);  out.aTypes = st();    // A seleciona → nome '2'
+    press(1);  out.bDeletes = st();  // B = ⌫ → nome ''
+    press(13); out.down = st();      // baixo → linha QWERTY, mesma coluna → índice 11 ('W')
+    press(0);  out.aTypes2 = st();   // A → nome 'W'
+    press(9);  out.start = { ...st(), state: window.KK.state, list: T.highScoresProbe.list().length };
+    return out;
+  });
+  expect(r.open.cur).toBe(0);
+  expect(r.right.cur).toBe(1);
+  expect(r.aTypes.name).toBe('2');
+  expect(r.bDeletes.name).toBe('');
+  expect(r.down.cur).toBe(11);
+  expect(r.aTypes2.name).toBe('W');
+  expect(r.start.open).toBe(false);   // Start = PULAR fechou
+  expect(r.start.state).toBe('gameover'); // …sem iniciar o jogo
+  expect(r.start.list).toBe(0);       // …sem gravar
+  // Sessão 2: gravação completa via gamepad
+  await page.evaluate(() => {
+    const T = window.KK.test; T.reset(); T.setLevel(5); T.setScore(800);
+  });
+  await page.keyboard.press('Escape'); // → overlay de novo
+  const r2 = await page.evaluate(() => {
+    const T = window.KK.test, pad = window.__pad;
+    const press = btn => { pad.buttons[btn].pressed = true;
+      for (let i = 0; i < 3; i++) T.pollGamepad();
+      pad.buttons[btn].pressed = false;
+      for (let i = 0; i < 3; i++) T.pollGamepad(); };
+    const out = { cur0: T.recState().cursor, open0: T.recState().open }; // cursor reinicia em 0
+    press(0);                                    // A em '1' → nome '1'
+    out.name = T.recState().name;
+    for (let i = 0; i < 41; i++) press(15);      // → GRAVAR (índice 41)
+    out.curEnd = T.recState().cursor;
+    press(0);                                    // A → GRAVAR → salva
+    return { ...out, openAfter: T.recState().open, rank: T.recState().rank,
+      list: T.highScoresProbe.list(), state: window.KK.state,
+      table: document.getElementById('hs-table').style.display };
+  });
+  expect(r2.open0).toBe(true);   // overlay abriu na sessão 2
+  expect(r2.cur0).toBe(0);
+  expect(r2.name).toBe('1');
+  expect(r2.curEnd).toBe(41);
+  expect(r2.openAfter).toBe(false); // GRAVAR fechou o overlay
+  expect(r2.rank).toBe(0);
+  expect(r2.list).toEqual([{ n: '1', f: 5, s: 800 }]);
+  expect(r2.state).toBe('gameover');
+  expect(r2.table).toBe('block');
 });

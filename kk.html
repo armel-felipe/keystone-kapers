@@ -69,6 +69,7 @@
   #rec .key:hover{background:var(--m-petrol1);color:var(--m-gold3)}
   #rec .key.wide{min-width:64px}
   #rec .key[disabled]{opacity:.35;cursor:default}
+  #rec .key.cur{border-color:var(--m-gold3);color:var(--m-gold3);background:var(--m-petrol1)} /* cursor do gamepad (D4) */
   #rec .hint{color:var(--m-metal4);font-size:11px;letter-spacing:2px;margin-top:12px}
   /* C3: rodapé de versão legível (metal2 era quase preto sobre navy0) — metal4 = cinza MAT.metal[4]. */
   #title .ver{color:var(--m-metal4);font-size:11px;letter-spacing:2px;margin-top:8px}
@@ -88,7 +89,7 @@
   <div class="info" id="rec-info"></div>
   <div class="slots" id="rec-slots"></div>
   <div class="kb" id="rec-kb"></div>
-  <div class="hint">DIGITE no teclado físico ou use o teclado virtual · ⌫ APAGA · ENTER GRAVA · ESC PULA</div>
+  <div class="hint">TECLADO FÍSICO OU VIRTUAL · GAMEPAD: D-PAD MOVE · A SELECIONA · B APAGA · START PULA</div>
 </div>
 <div id="title">
   <h1>KEYSTONE KAPERS</h1>
@@ -285,15 +286,16 @@ function addScore(points){
    A/Cross (btn 0) → saltar; Start/Options (btn 9) → pausa. Função pura, testável (TGP1).
    `cal` (roadmap #5, TGP9): fontes calibradas OR baseline — cada ação {axes:[[índice,valor]],btns:[índices]};
    eixo calibrado dispara quando |valor−calibrado|<0.3 (hat digital: o repouso fora de [-1,1], ex. 3.29 no
-   8BitDo, fica longe dos valores calibrados e nunca dispara falso); botão pressionado dispara. cal=null → só baseline. */
+   8BitDo, fica longe dos valores calibrados e nunca dispara falso); botão pressionado dispara. cal=null → só baseline.
+   B (btn 1) → `del` (§8 D4: ⌫ no overlay de nome) — só baseline: CALO_PHASES não cobre B. */
 function gamepadMap(gp,cal){
-  const o={up:false,down:false,left:false,right:false,jump:false,pause:false};
+  const o={up:false,down:false,left:false,right:false,jump:false,pause:false,del:false};
   if(!gp)return o;
   const b=i=>!!(gp.buttons&&gp.buttons[i]&&gp.buttons[i].pressed);
   const ax=gp.axes||[];
   o.up=b(12)||ax[1]<-0.25; o.down=b(13)||ax[1]>0.25;
   o.left=b(14)||ax[0]<-0.25; o.right=b(15)||ax[0]>0.25;
-  o.jump=b(0); o.pause=b(9);
+  o.jump=b(0); o.pause=b(9); o.del=b(1);
   if(cal)for(const a of ['up','down','left','right','jump','pause']){
     const s=cal[a];if(!s)continue;
     for(const i of (s.btns||[]))if(b(i)){o[a]=true;break;}
@@ -341,20 +343,28 @@ function qualifiesHighScore(score){const l=loadHighScores();return l.length<HS_M
 /* Teclado virtual em grade (linhas numérica/QWERTY + especiais _ - @ ⌫ PULAR GRAVAR): clique/toque
    seleciona; teclado físico alimenta o nome (recAppend sanitiza — D2); gamepad navega por recTick
    (§8 D4 — pendente da próxima tarefa). Com recOpen, teclas/bordas do jogo ficam suspensas (item 5). */
-let recOpen=false,recName='',recRank=-1;
+let recOpen=false,recName='',recRank=-1,recCur=0;
+let recKeyEls=[],recRowStart=[],recRows=[]; // teclado virtual: bots em ordem de exibição + geometria das linhas
+let recPrev={l:false,r:false,u:false,d:false,j:false,p:false,b:false},recRepT=0; // bordas/auto-repetição do cursor (D4)
 const REC_ROWS=['1234567890','QWERTYUIOP','ASDFGHJKL','ZXCVBNM'];
 function buildRecUi(){
   const slots=document.getElementById('rec-slots');
   for(let i=0;i<HS_NAME_MAX;i++){const d=document.createElement('div');d.className='slot';slots.appendChild(d);}
   const kb=document.getElementById('rec-kb');
   for(const r of REC_ROWS){const d=document.createElement('div');d.className='krow';kb.appendChild(d);
+    recRowStart.push(recKeyEls.length);let n=0;
     for(const ch of r){const b=document.createElement('button');b.className='key';b.textContent=ch;b.dataset.k=ch;
-      b.addEventListener('click',()=>recAppend(ch));d.appendChild(b);}}
+      b.addEventListener('click',()=>recAppend(ch));recKeyEls.push(b);d.appendChild(b);n++;}
+    recRows.push(n);}
   const d=document.createElement('div');d.className='krow';kb.appendChild(d);
-  const mk=(label,fn,cls,id)=>{const b=document.createElement('button');b.className='key'+(cls?' '+cls:'');
-    b.textContent=label;if(id)b.id=id;b.addEventListener('click',fn);d.appendChild(b);};
+  recRowStart.push(recKeyEls.length);
+  const mk=(label,fn,cls,id,act)=>{const b=document.createElement('button');b.className='key'+(cls?' '+cls:'');
+    b.textContent=label;if(id)b.id=id;if(act)b.dataset.act=act;b.addEventListener('click',fn);
+    recKeyEls.push(b);d.appendChild(b);};
   mk('_',()=>recAppend('_'));mk('-',()=>recAppend('-'));mk('@',()=>recAppend('@'));
-  mk('⌫',()=>recDelete(),'','rec-del');mk('PULAR',()=>recSkip(),'wide','rec-pular');mk('GRAVAR',()=>recSave(),'wide save','rec-gravar');
+  mk('⌫',()=>recDelete(),'','rec-del','del');mk('PULAR',()=>recSkip(),'wide','rec-pular','skip');
+  mk('GRAVAR',()=>recSave(),'wide save','rec-gravar','save');
+  recRows.push(recKeyEls.length-recRowStart[recRowStart.length-1]);
 }
 function recRender(){
   const slots=document.getElementById('rec-slots').children;
@@ -364,11 +374,42 @@ function recRender(){
 function recAppend(ch){const c=sanitizeName(ch);if(!c||recName.length>=HS_NAME_MAX)return;recName+=c;recRender();}
 function recDelete(){recName=recName.slice(0,-1);recRender();}
 function openRec(){recOpen=true;recName='';recRank=-1;
+  recPrev={l:false,r:false,u:false,d:false,j:false,p:false,b:false};recRepT=0;recSetCur(0); // cursor/bordas reiniciam com o overlay (D4)
   document.getElementById('rec-info').textContent=`PONTUAÇÃO FINAL: ${recFinal.score} — FASE ${recFinal.level}`;
   recRender();document.getElementById('rec').style.display='flex';}
 function recSave(){if(!recName)return;recRank=submitHighScore(recName,recFinal.level,recFinal.score);closeRec();}
 function closeRec(){recOpen=false;document.getElementById('rec').style.display='none';renderHsTable();}
 function recSkip(){closeRec();} // D3: pular sem gravar — a tabela é mostrada de qualquer forma
+/* ---- Gamepad no teclado virtual (§8 item 3/D4) ---- */
+/* Cursor sobre as teclas (índice flat em ordem de exibição): D-pad/analógico move ( borda = 1 passo,
+   segurado = auto-repetição 350ms→90ms), A seleciona a tecla do cursor, B = ⌫, Start = PULAR.
+   Roda dentro de pollGamepad (mesmo padrão de caloTick — determinística nos testes via T.pollGamepad). */
+function recSetCur(i){recCur=i;recKeyEls.forEach((el,j)=>el.classList.toggle('cur',j===i));}
+function recRowOf(i){let r=0;for(let k=0;k<recRowStart.length;k++){if(i>=recRowStart[k])r=k;}return r;}
+function recMoveDir(dir){
+  if(recCur<0){recSetCur(0);return;}
+  if(dir==='l'){recSetCur(Math.max(0,recCur-1));return;}
+  if(dir==='r'){recSetCur(Math.min(recKeyEls.length-1,recCur+1));return;}
+  const row=recRowOf(recCur),col=recCur-recRowStart[row],nrow=dir==='u'?row-1:row+1;
+  if(nrow<0||nrow>=recRows.length)return; // clamp na primeira/última linha
+  recSetCur(recRowStart[nrow]+Math.min(col,recRows[nrow]-1)); // mesma coluna, clampada à largura da linha
+}
+function recActivate(i){const el=recKeyEls[i];if(!el)return;
+  const act=el.dataset.act;
+  if(act==='del')recDelete();else if(act==='skip')recSkip();else if(act==='save')recSave();
+  else if(el.dataset.k)recAppend(el.dataset.k);}
+function recTick(){
+  const now=performance.now();
+  for(const [k,on] of [['l',gp.left],['r',gp.right],['u',gp.up],['d',gp.down]]){
+    if(on&&!recPrev[k]){recMoveDir(k);recRepT=now+350;}       // borda: 1 passo
+    else if(on&&now>=recRepT){recMoveDir(k);recRepT=now+90;}  // segurado: auto-repetição
+    recPrev[k]=on;}
+  if(gp.jump&&!recPrev.j)recActivate(recCur); // A = seleciona a tecla do cursor
+  if(gp.del&&!recPrev.b)recDelete();          // B = ⌫
+  if(gp.pause&&!recPrev.p)recSkip();          // Start = PULAR
+  recPrev.j=gp.jump;recPrev.b=gp.del;recPrev.p=gp.pause;
+  gpPrevPause=gp.pause;gpPrevStart=gp.jump||gp.pause; // bordas globais em dia (fechar com botão segurado não gera borda falsa)
+}
 function renderHsTable(){
   const list=loadHighScores();
   const tb=document.querySelector('#hs-table tbody');tb.innerHTML='';
@@ -449,7 +490,7 @@ function pollGamepad(){
   if(caloOpen){caloTick(g);return;} // durante calibração: máquina de fases roda; bordas de Start/A ficam suspensas
   if(!caloAutoDone&&state==='title'&&g&&g.id&&!cal){caloAutoDone=true;startCalo();return;} // gatilho automático: controle novo sem mapa salvo
   const startNow=gp.jump||gp.pause;
-  if(recOpen){gpPrevPause=gp.pause;gpPrevStart=startNow;return;} // §8 item 5: overlay de nome — bordas Start/A suspensas (segurado não gera borda falsa ao fechar)
+  if(recOpen){recTick();return;} // §8 itens 3/5: overlay de nome — gamepad navega o teclado virtual; bordas do jogo suspensas
   let consumed=false;
   if(startNow&&!gpPrevStart&&state!=='playing'){startGame();consumed=true;} // consome a borda p/ Start segurado não pausar o jogo recém-iniciado
   if(gp.pause&&!gpPrevPause&&state==='playing'&&!consumed){paused=!paused;showMsg(paused?'PAUSA':'',paused?999:0);}
@@ -2048,7 +2089,7 @@ window.KK.test = {
     sanitize(s){ return sanitizeName(s); }
   },
   recState(){ return { finalScore: recFinal.score, finalLevel: recFinal.level,
-    open: recOpen, name: recName, rank: recRank }; }, // §8: captura pré-reset + estado do overlay
+    open: recOpen, name: recName, rank: recRank, cursor: recCur }; }, // §8: captura pré-reset + estado do overlay
   state(){ return snapshot(); },
   /* Geometria COMPUTADA do minimapa (Tarefa 2.3): mesmas funções de transformação de draw()
      (mmX/myFloor/myWorld + mmStairDiag) — o teste afirma a estrutura lógica real, não um mock. */
