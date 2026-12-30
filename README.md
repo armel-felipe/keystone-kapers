@@ -51,6 +51,7 @@ são **mapeados pela calibração guiada** — funcionamento completo em
 - **60 s** por tentativa (alerta ≤ 10 s). Obstáculo comum: **−9 s** + 0,75 s de invulnerabilidade.
 - **Início:** o policial começa no canto **oposto à escada rolante** de cada fase.
 - **Biplano:** patrulha em rota linear, rebatendo nas extremidades do prédio — mais rápido que o policial. **Agache (↓)** para passar por baixo; em pé custa 1 vida (fatal por contato). **Pular não salva** — um aviso "BIPLANO — AGACHE (↓)!" aparece 1× por aproximação quando o avião do seu andar chega a ~240 u.
+- **Emergência:** ao sair de escada/elevador, ~0,35 s de invulnerabilidade (M3 — nenhuma morte aparente no tick de chegada).
 - **Bolas:** avançam em direção ao policial no andar dele — **bola alta = agache (↓)**, **bola baixa = salte (espaço)**.
 - **Saco/joa:** +50 pts / +9 s (teto 60 s; orçamento de 4 por tentativa).
 - **4 vidas**; vida extra a cada 10.000 pts.
@@ -140,5 +141,5 @@ curl -s https://armelfelipe.com.br/kk/ | grep -o "KK_VERSION='[^']*'"
   por isso a calibração vive dentro do jogo, guiando o dono fase a fase.
 - Entregas marcadas pelas tags **`v1.0-16bit`** (jogo base), **`v1.1-gamepad`** (gamepad + tuning do
   elevador) e **`v1.2-calo`** (calibração de gamepad); a partir de **`v1.2.1`** vale a convenção semver +
-  tag anotada (histórico em `CHANGELOG.md`). Versão atual: **v1.7.0** (registro de recordes no game over);
+  tag anotada (histórico em `CHANGELOG.md`). Versão atual: **v1.7.1** (graça pós-emergência M3);
   aparece no rodapé da tela título.

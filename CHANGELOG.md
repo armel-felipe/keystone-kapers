@@ -7,6 +7,21 @@ Versionamento do projeto. Convenção (a partir de **v1.2.1**): **semver** `vMAJ
 Tags anteriores à convenção usam nomeação temática (`v1.0-16bit`, `v1.1-gamepad`, `v1.2-calo`) — mantidas
 como estão (tags publicadas não são recriadas).
 
+## [v1.7.1] — 2026-12-29
+
+**Corrigido (morte aparente M3 — graça pós-emergência de escada/elevador; física, hitboxes e regras intactas):**
+- **Graça pós-emergência (~0,35 s, `CONFIG.EMERG_GRACE`):** ao emergir de escada/elevador (os dois
+  pontos onde `player.mode` volta a `'walk'`), o policial ganha invulnerabilidade reusando `invulnT`
+  (`Math.max` — estende resto menor até 0,35, nunca encurta invulnerabilidade maior, ex. 0,75 s de hit).
+  Elimina o caso **M3** (roadmap §7): colisão real no tick de chegada = morte aparente. Bloqueia hit de
+  qualquer obstáculo, inclusive biplano letal (`applyHit` respeita `invulnT` antes do plano fatal);
+  obstáculos comuns também ficam inertes durante a graça (efeito colateral do reuso — por design).
+- **Invisível:** sem blink (`blinkT` intocado); a graça NÃO existe fora dos dois pontos de emergência
+  (início de tentativa e caminhada normal não ganham graça).
+- Teste **T04e** (RED→GREEN: biplano pré-posicionado no ponto de chegada da escada sobrevive; carrinho
+  sobreposto durante a graça não penaliza; saída do elevador com biplano sobrevive; `max()` estende
+  resto decaído e nunca encurta o maior). Suíte **69/69** verde.
+
 ## [v1.7.0] — 2026-12-29
 
 **Adicionado (registro de recordes no fim do jogo — roadmap §8; física, hitboxes e regras intactas):**

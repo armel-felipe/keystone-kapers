@@ -18,8 +18,9 @@ O ledger detalhado de minors deferred (mapa de recuperação) fica em
 - **v1.6.0** (2026-12-29): ladrão fiel à imagem de referência anexada — matrizes extraídas/limpas da referência, `TPAL` 32 cores, largura 20–39 px por pose (agachado 22 = hitbox), 4 vistas + idle/andar/correr/agachar/interagir ×6; prévia de aprovação em `docs/preview-ladrao-referencia.html`; sem mudança de regras/hitboxes; suíte 58/58 verde.
 - **v1.6.1** (2026-12-29): mortes aparentes por biplano corrigidas — `↓` agacha quando não inicia descida (era posicional, bloqueava colunas de subida); aviso "BIPLANO — AGACHE (↓)!" 1× por aproximação a 240 u; ajuda diz que pular não salva; testes T04c/T04d; sem mudança de física/hitboxes/regras; suíte 60/60 verde (§7).
 - **v1.7.0** (2026-12-29): registro de recordes no fim do jogo — tabela top-15 permanente (`localStorage['kk-hs']`, chave sem versão do jogo), overlay de nome no game over quando o score classifica (D1), nome 10 chars `A-Z0-9_-@` uppercase com acentos descartados (D2), teclado virtual de 42 teclas operável por gamepad (cursor/auto-repetição, A/B/Start — D4), mouse/toque e teclado físico, GRAVAR desabilitado com 0 chars / PULAR-Esc fecham sem gravar (D3), tabela no game over com entrada nova destacada (D5), sem vazamento de controles com o overlay aberto (simulação congelada); testes THS1–THS7; sem mudança de física/hitboxes/regras; suíte 68/68 verde (§8).
+- **v1.7.1** (2026-12-29): graça pós-emergência de escada/elevador (~0,35 s via `invulnT`, `CONFIG.EMERG_GRACE`, `Math.max` não encurta invulnerabilidades maiores) — elimina a morte aparente M3 (colisão real no tick de chegada); graça invisível, só nos dois pontos de emergência; teste T04e; sem mudança de física/hitboxes/regras; suíte 69/69 verde (§7).
 - `kk.html` single-file, zero dependências de runtime, UI pt-BR, arte 16-bit procedural (Canvas 2D).
-- Revisão whole-branch (d67f701..HEAD): ✅ entregável, zero Critical/Important.
+- Revisão whole-branch (482b594..HEAD, v1.7.1 M3): ✅ entregável, zero Critical/Important.
 
 ---
 
@@ -174,7 +175,7 @@ Concretizado e implementado como **§8 — Registro de recordes no fim do jogo**
 - Minors novos descobertos durante o trabalho entram no ledger (`.superpowers/.../progress.md`) como
   `minor (deferred)` ou são resolvidos imediatamente, conforme a severidade.
 
-## 7. Prevenir mortes aparentes por biplano — ✅ CONCLUÍDA (v1.6.1, 2026-12-29)
+## 7. Prevenir mortes aparentes por biplano — ✅ CONCLUÍDA (v1.6.1; M3 resolvido na v1.7.1, 2026-12-29)
 
 **Problema observado:** o policial perde vida com tempo restante e sem uma colisão reconhecível. Bola,
 carrinho e rádio só aplicam −9 s; com tempo útil restante, as mortes vêm do biplano ou da fuga explícita
@@ -211,8 +212,10 @@ suíte antes da alteração de produção.
   **pular não salva** (janela segura ≈ 0,17 s < perigo ≈ 0,20 s — impossível em qualquer fase).
   Teste **T04d** (RED→GREEN: aviso dispara 1× no mesmo piso, nunca em outro piso; ajuda atualizada).
 - Suíte completa **60/60** verde; `KK_VERSION='v1.6.1'`; CHANGELOG/SPEC §2/§9.4/README atualizados.
-- **Pendente (não aprovado, documentado):** grace pós-emergência de escada/elevador (~0,35 s, reusaria
-  `invulnT`) para o caso M3 (colisão real no tick de chegada) — é mudança de regra; exige decisão do dono.
+- **Resolvido (v1.7.1, 2026-12-29):** grace pós-emergência de escada/elevador (~0,35 s, `CONFIG.EMERG_GRACE`
+  reusando `invulnT` via `Math.max`) para o caso M3 (colisão real no tick de chegada) — aprovado pelo dono
+  (2026-12-29) e implementado. Teste **T04e** (RED→GREEN); design em
+  `docs/superpowers/specs/2026-12-29-m3-emerg-grace-design.md`. Suíte 69/69.
 
 ## 8. Registro de recordes no fim do jogo — ✅ CONCLUÍDA (v1.7.0, 2026-12-29)
 

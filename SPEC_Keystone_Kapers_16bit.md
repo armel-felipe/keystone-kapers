@@ -39,6 +39,7 @@ Prioridades: corrigir regras e navegação, garantir obstáculos superáveis, me
 - Câmera acompanha policial; minimapa mostra todo o mundo. Nenhum elemento visual decorativo cria colisão sem indicação explícita.
 - Controles: ←/→ correr, Espaço saltar, ↓ agachar, ↑ entrar em elevador aberto, ↓ sair quando aberto; ↑/↓ nas entradas válidas das escadas para subir/descer. P pausa, R reinicia, Esc encerra, Enter inicia. Ações contextuais têm prioridade apenas quando a conexão está realmente acessível. **v1.6.1:** para ↓, "realmente acessível" = inicia descida (`downConn` do piso + fora do `roofLock`) — estar perto de coluna de escada que só sobe (ou piso 0/telhado bloqueado) não reserva ↓; o agachamento fica disponível e salva do biplano.
 - Captura: contato físico policial/ladrão no mesmo piso e espaço, não através de lajes, portas fechadas ou diferenças de altura. Captura incrementa fase; perda de vida reinicia a tentativa na mesma fase; game over ao esgotar vidas.
+- **v1.7.1 (M3):** ao emergir de escada/elevador, o policial ganha ~0,35 s de invulnerabilidade (`CONFIG.EMERG_GRACE`, reusa `invulnT` — `Math.max` não encurta invulnerabilidades maiores), eliminando a morte aparente por colisão no tick de chegada. Graça invisível; não se aplica a início de tentativa nem à caminhada normal.
 
 ## 3. Tempo, colisões e vidas
 
@@ -71,6 +72,8 @@ O tempo diminui um segundo por segundo de simulação ativa. Pausa, tela inicial
 Ao colidir com obstáculo comum: descontar uma vez, emitir feedback `−9 s`, som e breve piscar do personagem; manter posição, fase, obstáculos, itens, ladrão e elevador. Não chamar `startLevel()` a menos que o tempo efetivamente chegue a zero. Não bloquear controles durante o feedback. Contato prolongado com o mesmo obstáculo só pode voltar a penalizar após separação física e novo contato; usar IDs de contato, além da invulnerabilidade global. Contatos simultâneos não acumulam penalidades no mesmo instante.
 
 Se o tempo chega a zero por contagem natural ou colisão, perder exatamente uma vida. Também perder uma vida por resgate concluído ou por biplano letal. A pontuação e fase permanecem, tempo volta a 60 s. Não permitir múltiplas perdas ou captura no mesmo tick de uma falha terminal.
+
+**v1.7.1 (M3):** `invulnT` também é armado nos pontos de emergência — fim de rampa e saída do elevador (~0,35 s, `CONFIG.EMERG_GRACE`) — bloqueando qualquer hit no tick de chegada (inclusive biplano letal). `Math.max(invulnT, EMERG_GRACE)` nunca encurta invulnerabilidades maiores (ex. 0,75 s de colisão comum).
 
 ## 4. Itens, pontuação e economia
 
