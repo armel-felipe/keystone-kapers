@@ -296,6 +296,138 @@ test('T04d: aviso de aproximação do biplano (1× por aproximação, só mesmo 
   expect(help).toContain('pular não salva');
 });
 
+/* T04e (§7 M3 — v1.7.1): graça pós-emergência de escada/elevador (~0,35 s via invulnT).
+   A) biplano pré-posicionado no ponto de chegada da escada: sobrevive ao tick de chegada
+   (lives 4) e invulnT>0 logo após emergir. B) comum (carrinho) sobreposto durante a graça:
+   timeLeft só decaio do relógio (sem penalidade −9 s); graça expirada + biplano no jogador:
+   hit aplica (lives 3). C) saída do elevador com biplano no ponto: sobrevive + invulnT>0.
+   D) max(): resto decaído (<0,3) estendido a ~0,35 na emergência; resto maior (≈0,72) NUNCA
+   encurtado. Invariante: pós-reset invulnT===0 (graça só nos pontos de emergência). */
+test('T04e: graça pós-emergência de escada/elevador (~0,35 s) bloqueia hit no tick de chegada', async ({ page }) => {
+  await openGame(page);
+  const r = await page.evaluate(() => {
+    const T = window.KK.test;
+    const out = {};
+    const clearKeys = () => { for (const key of ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', ' ']) T.setKey(key, false); };
+    const setup = () => {
+      clearKeys();
+      T.reset(); T.seed(23); T.freeze(true); T.setLevel(6);
+      T.clearObstaclesProbe(); T.setLives(4); T.setTime(60);
+      T.placeThief(100, 3); // ladrão longe: sem captura interferindo
+      T.step(0.016);        // sincroniza prevUp/prevDown (bordas de ↑/↓)
+    };
+    // D0: invariante — reset zera invulnT (graça NÃO é estado global)
+    setup();
+    out.resetInvuln = T.state().invulnT;
+
+    // A: escada — subir com biplano pré-posicionado no ponto de chegada (fórmula linha 1038:
+    //    subida percorre xA→xB; xB = rampX−14·sg; sg = rampX<ELEV_X?1:-1; piso = rampTo).
+    //    Ramp = 0,5 s (32 ticks a 0,016): biplano spawnado 3 ticks antes da chegada → no tick de
+    //    chegada (mode volta a 'walk') o biplano ainda sobrepõe o policial (|Δx|≈9,5 < 20).
+    setup();
+    const st0 = T.state().stairs.find(s => s.from === 0);
+    const arrivalX = st0.lowerX - 14 * (st0.lowerX < 960 ? 1 : -1);
+    T.placePlayer(st0.lowerX, 0);
+    T.setKey('ArrowUp', true);
+    let arrived = -1;
+    for (let i = 1; i <= 40; i++) {
+      T.step(0.016);
+      if (i === 29) T.spawnObstacleProbe('plane', 1, arrivalX, { dir: 1 });
+      const s = T.state();
+      if (s.player.mode === 'walk' && s.player.floor === 1) { arrived = i; break; }
+    }
+    out.A_arrived = arrived;
+    out.A_lives = T.state().lives;
+    out.A_invuln = T.state().invulnT;
+    out.A_floor = T.state().player.floor;
+    clearKeys();
+
+    // B: durante a graça, carrinho sobreposto → SEM penalidade (−9 s); graça expirada + biplano
+    //    no jogador → hit aplica (−1 vida). timeLeft decai só com o relógio (≈0,03 s em 2 ticks).
+    const tBefore = T.state().timeLeft;
+    out.B_tBefore = tBefore;
+    T.spawnObstacleProbe('cart', T.state().player.floor, T.state().player.x);
+    T.step(0.016); T.step(0.016);
+    out.B_time = T.state().timeLeft;
+    out.B_lives = T.state().lives;
+    let g = 0; while (T.state().invulnT > 0 && g++ < 60) T.step(0.016);
+    out.B_expired = T.state().invulnT <= 0;
+    T.clearObstaclesProbe();
+    T.spawnObstacleProbe('plane', T.state().player.floor, T.state().player.x, { dir: 1 });
+    T.step(0.016);
+    out.B_afterPlane = T.state().lives;
+
+    // C: elevador — embarcar (↑ na fase OPEN no andar 0), aguardar a cabine servir o andar 1
+    //    (fase OPEN), biplano no ponto de saída (ELEV_X) e ↓ desembarcar → sobrevive + invulnT>0.
+    setup();
+    T.placePlayer(960, 0);
+    T.setKey('ArrowUp', true); T.step(0.016); T.setKey('ArrowUp', false); T.step(0.016);
+    out.C_rideMode = T.state().player.mode;
+    let g2 = 0;
+    while (!(T.state().elev.phase === 'OPEN' && T.state().elev.stop === 1) && g2++ < 600) T.step(0.05);
+    out.C_phase = T.state().elev.phase; out.C_stop = T.state().elev.stop;
+    T.spawnObstacleProbe('plane', 1, 960, { dir: 1 });
+    T.setKey('ArrowDown', true); T.step(0.05); T.setKey('ArrowDown', false);
+    out.C_lives = T.state().lives;
+    out.C_invuln = T.state().invulnT;
+    out.C_floor = T.state().player.floor;
+    out.C_mode = T.state().player.mode;
+    clearKeys();
+
+    // D: max() — hit comum de referência (invulnT=0,75 + tempo −9 s prova que o hit ocorreu);
+    //    (1) resto decaído (<0,3) estendido a ~0,35 na emergência; (2) resto maior (≈0,72)
+    //    NUNCA encurtado. Desembarque instantâneo do elevador (boardExit) preserva a ordem.
+    const boardExit = () => { // embarca (↑) e desembarca (↓) instantâneo na fase OPEN do andar 0
+      T.placePlayer(960, 0);
+      T.setKey('ArrowUp', true); T.step(0.016); T.setKey('ArrowUp', false); T.step(0.016);
+      T.setKey('ArrowDown', true); T.step(0.016); T.setKey('ArrowDown', false);
+    };
+    setup();
+    T.placePlayer(300, 0);
+    T.spawnObstacleProbe('cart', 0, 300);
+    T.step(0.016);
+    out.D_hitInvuln = T.state().invulnT;
+    out.D_hitTime = T.state().timeLeft;
+    let g3 = 0; while (T.state().invulnT >= 0.3 && g3++ < 60) T.step(0.016);
+    out.D1_remainder = T.state().invulnT;
+    boardExit();
+    out.D1_invuln = T.state().invulnT;
+    setup();
+    T.placePlayer(300, 0);
+    T.spawnObstacleProbe('cart', 0, 300);
+    T.step(0.016);
+    boardExit();
+    out.D2_invuln = T.state().invulnT;
+    clearKeys();
+
+    T.freeze(false);
+    return out;
+  });
+  expect(r.resetInvuln).toBe(0);            // D0: graça não é estado global (reset zera)
+  expect(r.A_arrived).toBeGreaterThan(0);   // A: emergiu da escada (piso 1) — sem graça o biplano mata no tick de chegada
+  expect(r.A_lives).toBe(4);                // biplano NÃO matou no tick de chegada
+  expect(r.A_invuln).toBeGreaterThan(0);    // graça armada na emergência
+  expect(r.A_floor).toBe(1);
+  expect(r.B_time).toBeGreaterThanOrEqual(r.B_tBefore - 0.05); // comum inerte durante a graça (só relógio)
+  expect(r.B_lives).toBe(4);
+  expect(r.B_expired).toBe(true);           // graça expira por ticks (decaimento dt, não relógio de parede)
+  expect(r.B_afterPlane).toBe(3);           // graça expirada: hit aplica (biplano letal)
+  expect(r.C_rideMode).toBe('ride');        // C: pré-condição — embarcou
+  expect(r.C_phase).toBe('OPEN');
+  expect(r.C_stop).toBe(1);
+  expect(r.C_lives).toBe(4);                // biplano NÃO matou no tick de desembarque
+  expect(r.C_invuln).toBeGreaterThan(0);    // graça armada na saída do elevador
+  expect(r.C_floor).toBe(1);
+  expect(r.C_mode).toBe('walk');
+  expect(r.D_hitInvuln).toBeGreaterThan(0.7); // hit comum aplica invulnT=0,75 (referência)
+  expect(r.D_hitTime).toBeLessThan(52);       // …e a penalidade −9 s (prova que o hit ocorreu)
+  expect(r.D1_remainder).toBeLessThan(0.3);   // resto decaído antes da emergência
+  expect(r.D1_invuln).toBeGreaterThan(0.3);   // max() estende resto menor até ~0,35
+  expect(r.D1_invuln).toBeLessThan(0.36);
+  expect(r.D2_invuln).toBeGreaterThan(0.65);  // max() NUNCA encurta invulnerabilidade maior
+  expect(r.D2_invuln).toBeLessThan(0.76);
+});
+
 test('T04b: policial inicia no canto oposto à escada rolante do piso 0 — ímpar à direita, par à esquerda; ladrão segue em ELEV_X (andar 1)', async ({page})=>{
   await openGame(page);
   const r=await page.evaluate(()=>{

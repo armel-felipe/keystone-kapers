@@ -116,7 +116,7 @@ document.getElementById('kkver').textContent=KK_VERSION;
 /* Tunáveis centrais (Tarefa 1.1). Valores conforme SPEC §3.1/§4.1. */
 const CONFIG={
   TIME_MAX:60, TIME_WARN:10, HIT_PENALTY:9, ITEM_TIME:9, ITEM_SCORE:50,
-  LIVES_MAX:4, LIFE_EVERY:10000, INVULN:0.75, PLANE_FATAL:true,
+  LIVES_MAX:4, LIFE_EVERY:10000, INVULN:0.75, EMERG_GRACE:0.35, PLANE_FATAL:true,
   OFF_SPEED:180, JUMP_V:470, G:2000,
   THIEF_SPEED0:102, THIEF_SPEED_MAX:170,
   ROOF_RETURNABLE:false, // SPEC §5 (T2.2): telhado é compromisso — ↓ não desce do telhado. true = alternativa reversível (mesma regra no grafo).
@@ -1037,7 +1037,9 @@ function updatePlayer(dt){
        Sem isso a descida fazia o caminho espelhado da escada (x sempre crescia) — movimento "bugado". */
     const sg=player.rampX<ELEV_X?1:-1,xA=player.rampX+14*sg,xB=player.rampX-14*sg;
     player.x=player.rampTo>player.rampFrom?lerp(xA,xB,t):lerp(xB,xA,t);
-    if(player.rampT>=1){player.floor=player.rampTo;player.py=line(player.floor);player.mode='walk';player.grounded=true;}
+    if(player.rampT>=1){player.floor=player.rampTo;player.py=line(player.floor);player.mode='walk';player.grounded=true;
+      invulnT=Math.max(invulnT,CONFIG.EMERG_GRACE); // §7 M3 (v1.7.1): graça pós-emergência — bloqueia hit no tick de chegada (applyHit respeita invulnT; max() não encurta invulnerabilidade maior)
+    }
   }
   else if(player.mode==='ride'){
     player.moving=false;
@@ -1049,6 +1051,7 @@ function updatePlayer(dt){
     const downNow=!!down; // valor MERGEADO (teclado OR gamepad) — keys[] direto ignoraria o gamepad (bug v1.1)
     if(downNow&&!prevDown&&elev.phase==='OPEN'){
       player.floor=elev.stop;player.py=line(elev.stop);player.mode='walk';player.grounded=true;
+      invulnT=Math.max(invulnT,CONFIG.EMERG_GRACE); // §7 M3 (v1.7.1): graça pós-emergência — bloqueia hit no tick de chegada (applyHit respeita invulnT; max() não encurta invulnerabilidade maior)
       const i=elev.passengers.indexOf(player);if(i>=0)elev.passengers.splice(i,1);
       beep(500,0.06,'sine');
     }
