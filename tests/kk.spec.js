@@ -460,6 +460,56 @@ test('T09: morrer na fase 6 reinicia fase 6, preserva score', async ({page})=>{
   expect(r.level).toBe(6); expect(r.score).toBe(1234); expect(Math.round(r.timeLeft)).toBe(60);
 });
 
+/* ============ Bug "morte estranha" (dono 2026-12-30): motivo do desfecho engolido pela intro da fase ============
+   resolveAttempt mostra o motivo (showMsg LOSS_REASON / LADRÃO PEGO) e chama startLevel() no MESMO tick;
+   startLevel termina com showMsg('FASE N — ESCADA …') que SOBRESCREVE o motivo antes do repaint → o jogador
+   nunca vê por que perdeu a vida (ou capturou). Fix: motivo vai DEPOIS do startLevel (padrão já usado no
+   restart "JOGO REINICIADO"). Estes testes travam o motivo visível. */
+
+test('motivo da morte visível (TEMPO ESGOTADO / BIPLANO), não sobrescrito pela intro da fase', async ({page})=>{
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    const msg=()=>document.getElementById('msg').textContent;
+    const clearKeys=()=>{for(const k of [' ','ArrowDown','ArrowUp','ArrowLeft','ArrowRight'])T.setKey(k,false);};
+    const out={};
+    // A) MORTE POR TEMPO: timeLeft zera → resolveAttempt('time') → startLevel
+    clearKeys(); T.reset(); T.seed(1); T.freeze(true); T.setLevel(1);
+    T.clearObstaclesProbe(); T.setLives(4); T.setTime(0.3); T.placeThief(100,3);
+    for(let i=0;i<80 && T.state().lives===4;i++) T.step(0.016);
+    out.timeDied=T.state().lives===3; out.timeMsg=msg();
+    // B) MORTE POR BIPLANO: policial em pé, biplano sobreposto no MESMO piso → resolveAttempt('plane')
+    clearKeys(); T.reset(); T.seed(1); T.freeze(true); T.setLevel(4);
+    T.clearObstaclesProbe(); T.setLives(4); T.setTime(60); T.placeThief(100,3);
+    T.placePlayer(500,0); T.spawnObstacleProbe('plane',0,500,{dir:1});
+    for(let i=0;i<40 && T.state().lives===4;i++) T.step(0.016);
+    out.planeDied=T.state().lives===3; out.planeMsg=msg();
+    T.freeze(false);
+    return out;
+  });
+  expect(r.timeDied).toBe(true);
+  expect(r.timeMsg).toContain('TEMPO ESGOTADO');  // motivo visível (antes: intro da fase o sobrescrevia)
+  expect(r.planeDied).toBe(true);
+  expect(r.planeMsg).toContain('BIPLANO');
+});
+
+test('motivo da captura visível (LADRÃO PEGO +pts), não sobrescrito pela intro da fase', async ({page})=>{
+  await openGame(page);
+  const r=await page.evaluate(()=>{
+    const T=window.KK.test;
+    T.reset(); T.seed(3); T.freeze(true); T.setLevel(1);
+    T.clearObstaclesProbe(); T.setLives(4); T.setTime(30);
+    T.placePlayer(320,0); T.placeThief(320,0);
+    T.step(0.016); // captura no mesmo tick
+    const msg=document.getElementById('msg').textContent;
+    const level=T.state().level;
+    T.freeze(false);
+    return {msg, level};
+  });
+  expect(r.level).toBe(2);                        // captura avança fase
+  expect(r.msg).toContain('LADRÃO PEGO');         // motivo visível (antes: intro da fase o sobrescrevia)
+});
+
 /* ============ Tarefa 1.4: Itens — orçamento por tentativa, geração segura, coleta única (SPEC §4/§4.1) ============ */
 
 test('T05: saco e joia a 20s → +18s e +100 pontos, apenas passagem natural do tempo', async ({page})=>{

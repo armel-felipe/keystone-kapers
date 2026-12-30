@@ -1175,16 +1175,20 @@ function resolveAttempt(kind){
   if(kind==='capture'){
     const cx=thief.x,cy=thief.py; // posição da captura ANTES do reset (startLevel reposiciona o ladrão)
     const pts=captureScore(timeLeft,level); addScore(pts); fanfare();
-    showMsg(`LADRÃO PEGO! +${pts}`,2);
     level++; startLevel(); // captura pontua, avança fase e reinicia a tentativa com 60 s (limpa partículas/flashT/heli)
-    /* ORDEM (spec §12 / ruling 4.2): startLevel() limpa `particles` e `flashT` a cada tentativa, então o
-       burst de captura PRECISA nascer DEPOIS dele (senão é apagado). Usa a posição capturada antes do reset. */
+    /* BUG "mensagem escondida" (dono 2026-12-30): o showMsg do motivo PRECISA vir DEPOIS do startLevel —
+       startLevel termina com showMsg('FASE N — ESCADA …') que, no MESMO tick (antes do repaint), SOBRESCREVE
+       o motivo e o jogador nunca vê por que capturou/perdeu (de toda "morte estranha"). Mesmo padrão do
+       restart ('JOGO REINICIADO' já faz startLevel→showMsg). ORDEM das partículas (spec §12 / ruling 4.2):
+       o burst PRECISA nascer DEPOIS do startLevel (senão é apagado); usa a posição capturada antes do reset. */
+    showMsg(`LADRÃO PEGO! +${pts}`,2);
     spawnParticles(cx,cy-18,16,'#f0c020'); flashT=0.1;
     addFloater(cx,cy-40,`+${pts}`,MAT.gold[3]); // feedback LOCAL de captura (Tarefa 6.5, §11.5) — após startLevel
   } else { // time | plane | heli — perda de vida
     lives--; beep(160,0.35,'sawtooth',0.07);
-    showMsg((LOSS_REASON[kind]||kind)+'  -1 VIDA',1.8);
-    if(lives<=0){ endGame(); } else { startLevel(); }
+    // motivo DEPOIS do startLevel (bug "mensagem escondida"): no restart o motivo wins sobre a intro da fase;
+    // no gameover o overlay "JOGO ENCERRADO" já é o feedback (endGame limpa a msg).
+    if(lives<=0){ endGame(); } else { startLevel(); showMsg((LOSS_REASON[kind]||kind)+'  -1 VIDA',1.8); }
   }
 }
 function startLevel(){
