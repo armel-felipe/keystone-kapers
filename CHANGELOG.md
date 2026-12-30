@@ -7,6 +7,21 @@ Versionamento do projeto. Convenção (a partir de **v1.2.1**): **semver** `vMAJ
 Tags anteriores à convenção usam nomeação temática (`v1.0-16bit`, `v1.1-gamepad`, `v1.2-calo`) — mantidas
 como estão (tags publicadas não são recriadas).
 
+## [v1.7.2] — 2026-12-30
+
+**Corrigido (morte "estranha" — motivo da morte/captura engolido pela intro da fase; física, hitboxes e regras intactas):**
+- **Motivo do desfecho sempre visível:** `resolveAttempt` mostrava o motivo (TEMPO ESGOTADO / BIPLANO /
+  LADRÃO FUGIU / LADRÃO PEGO) e chamava `startLevel()` no MESMO tick; `startLevel` termina com
+  `showMsg('FASE N — ESCADA …')`, que **sobrescrevia o motivo antes do repaint** — o dono perdia uma vida
+  (ou capturava o ladrão) sem nunca ver a causa ("morte estranha"). O motivo agora é mostrado **depois**
+  do `startLevel()` (mesmo padrão do restart `'JOGO REINICIADO'`). No game over, o overlay `'JOGO ENCERRADO'`
+  já é o feedback (`endGame` limpa a msg).
+- **Diagnóstico (telemetria do dono, 2026-12-30):** a morte relatada (fase 6) era `time` — colisão com rádio
+  (**−9 s**) zerou o relógio; a tese de biplano entre andares foi **refutada** (código + geometria + probe).
+  A penalidade de −9 s é regra do jogo e permanece inalterada.
+- Testes (RED→GREEN): motivo da morte (time/biplano) e da captura fica visível, não engolido pela intro da
+  fase. Suíte **71/71** verde.
+
 ## [v1.7.1] — 2026-12-29
 
 **Corrigido (morte aparente M3 — graça pós-emergência de escada/elevador; física, hitboxes e regras intactas):**

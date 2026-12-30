@@ -19,6 +19,7 @@ O ledger detalhado de minors deferred (mapa de recuperação) fica em
 - **v1.6.1** (2026-12-29): mortes aparentes por biplano corrigidas — `↓` agacha quando não inicia descida (era posicional, bloqueava colunas de subida); aviso "BIPLANO — AGACHE (↓)!" 1× por aproximação a 240 u; ajuda diz que pular não salva; testes T04c/T04d; sem mudança de física/hitboxes/regras; suíte 60/60 verde (§7).
 - **v1.7.0** (2026-12-29): registro de recordes no fim do jogo — tabela top-15 permanente (`localStorage['kk-hs']`, chave sem versão do jogo), overlay de nome no game over quando o score classifica (D1), nome 10 chars `A-Z0-9_-@` uppercase com acentos descartados (D2), teclado virtual de 42 teclas operável por gamepad (cursor/auto-repetição, A/B/Start — D4), mouse/toque e teclado físico, GRAVAR desabilitado com 0 chars / PULAR-Esc fecham sem gravar (D3), tabela no game over com entrada nova destacada (D5), sem vazamento de controles com o overlay aberto (simulação congelada); testes THS1–THS7; sem mudança de física/hitboxes/regras; suíte 68/68 verde (§8).
 - **v1.7.1** (2026-12-29): graça pós-emergência de escada/elevador (~0,35 s via `invulnT`, `CONFIG.EMERG_GRACE`, `Math.max` não encurta invulnerabilidades maiores) — elimina a morte aparente M3 (colisão real no tick de chegada); graça invisível, só nos dois pontos de emergência; teste T04e; sem mudança de física/hitboxes/regras; suíte 69/69 verde (§7).
+- **v1.7.2** (2026-12-30): motivo da morte/captura agora visível — `resolveAttempt` mostrava o motivo e chamava `startLevel()` no mesmo tick, e a intro da fase (`showMsg('FASE N — ESCADA …')`) o sobrescrevia antes do repaint (a "morte estranha" percebida pelo dono); motivo exibido **depois** do `startLevel()`; diagnóstico por telemetria do dono: a morte da fase 6 era `time` (rádio −9 s zerou o relógio), não biplano entre andares — a penalidade de −9 s é regra e permanece; testes de regressão; sem mudança de física/hitboxes/regras; suíte 71/71 verde (§7).
 - `kk.html` single-file, zero dependências de runtime, UI pt-BR, arte 16-bit procedural (Canvas 2D).
 - Revisão whole-branch (482b594..HEAD, v1.7.1 M3): ✅ entregável, zero Critical/Important.
 
@@ -216,6 +217,11 @@ suíte antes da alteração de produção.
   reusando `invulnT` via `Math.max`) para o caso M3 (colisão real no tick de chegada) — aprovado pelo dono
   (2026-12-29) e implementado. Teste **T04e** (RED→GREEN); design em
   `docs/superpowers/specs/2026-12-29-m3-emerg-grace-design.md`. Suíte 69/69.
+- **Resolvido (v1.7.2, 2026-12-30):** "morte estranha" relatada pelo dono — o motivo da morte/captura era
+  engolido pela intro da fase (`resolveAttempt` mostrava o motivo e o `startLevel()` subsequente o
+  sobrescrevia no mesmo tick). Motivo agora exibido **depois** do `startLevel()`. Diagnóstico por telemetria
+  do dono: a morte da fase 6 era `time` (colisão com rádio, −9 s zerou o relógio), **não** biplano entre
+  andares (refutado); a penalidade de −9 s é regra do jogo e permanece. Testes de regressão; suíte 71/71.
 
 ## 8. Registro de recordes no fim do jogo — ✅ CONCLUÍDA (v1.7.0, 2026-12-29)
 

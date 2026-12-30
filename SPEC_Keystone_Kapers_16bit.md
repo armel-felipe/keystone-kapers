@@ -75,6 +75,8 @@ Se o tempo chega a zero por contagem natural ou colisão, perder exatamente uma 
 
 **v1.7.1 (M3):** `invulnT` também é armado nos pontos de emergência — fim de rampa e saída do elevador (~0,35 s, `CONFIG.EMERG_GRACE`) — bloqueando qualquer hit no tick de chegada (inclusive biplano letal). `Math.max(invulnT, EMERG_GRACE)` nunca encurta invulnerabilidades maiores (ex. 0,75 s de colisão comum).
 
+**v1.7.2:** o motivo do evento terminal (TEMPO ESGOTADO / BIPLANO / LADRÃO FUGIU / LADRÃO PEGO) é sempre visível ao jogador — é mostrado **depois** de `startLevel()`, para que a intro da fase (`showMsg('FASE N — ESCADA …')`) não o sobrescreva antes do repaint. No game over, o overlay `'JOGO ENCERRADO'` já é o feedback. Não altera a penalidade de −9 s nem qualquer regra de perda/captura.
+
 ## 4. Itens, pontuação e economia
 
 | Evento | Pontos | Tempo |
